@@ -23,16 +23,35 @@
 <meta name="twitter:title" content="Show">
 <meta name="twitter:description" content="Maqsudjon — dars slaydlari, o‘qiladigan matn va eslatmalar.">
 <meta name="twitter:image" content="https://maqsudjon.com/show/og/home.jpg">
-<meta name="theme-color" content="#f3f1ec">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:ital,wght@0,400..700;1,400..700&display=swap">
+<meta name="theme-color" content="#edf3fb">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Show">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="application-name" content="Show">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="liquid.css">
 </head>
 <body>
+<header class="app-topbar">
+  <div class="app-brand"><img src="icons/icon-192.png" width="40" height="40" alt=""><div><strong>Show</strong><span>Maqsudjon taqdimotlari</span></div></div>
+  <div class="app-actions"><span class="app-online" id="app-online">Onlayn</span><button class="app-icon-button" id="install-app" aria-label="Ilovani o‘rnatish"><svg viewBox="0 0 24 24"><path d="M12 3v12m0 0 4-4m-4 4-4-4M5 17v3h14v-3"/></svg></button><button class="app-icon-button" id="app-info" aria-label="Ilova va manbalar"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7h.01"/></svg></button></div>
+</header>
 <div class="atmosphere" aria-hidden="true"><img src="wall.jpg" alt=""></div>
 <div id="app"></div>
+<dialog class="app-dialog" id="app-dialog" aria-labelledby="app-dialog-title">
+  <div class="dialog-handle" aria-hidden="true"></div>
+  <div class="dialog-header"><img src="icons/icon-192.png" width="54" height="54" alt=""><div><h2 id="app-dialog-title">Show</h2><p>Maqsudjon · Web App</p></div><button class="app-icon-button" id="close-dialog" aria-label="Yopish"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
+  <div class="dialog-status"><i></i><div><strong id="app-mode">O‘rnatiladigan ilova</strong><p>Taqdimotlar · slaydlar · o‘qish matnlari · yuklab olinadigan fayllar.</p></div></div>
+  <section class="dialog-section"><h3>Bosh ekranga o‘rnatish</h3><p id="install-help">Brauzeringiz ilovani o‘rnatish imkonini tekshirmoqda.</p><button class="dialog-primary" id="dialog-install">Ilovani o‘rnatish</button></section>
+  <section class="dialog-section"><h3>Manbalar</h3><div class="source-row"><span>01</span><div><strong>Show taqdimotlari</strong><p>Mualliflarning dars va nutq uchun tayyorlagan slaydlari.</p></div></div><div class="source-row"><span>02</span><div><strong>Slayd matnlari</strong><p>Har bir slayd uchun o‘qiladigan matn va izohlar.</p></div></div><div class="source-row"><span>03</span><div><strong>Asl fayllar</strong><p>PowerPoint va PDF nusxalarini yuklab olish havolalari.</p></div></div></section>
+  <p class="dialog-note">Ilova oynasi va ochilgan slaydlar offline saqlanadi. Show Web App · 1.0.0</p>
+</dialog>
 <script src="data.js?v=35"></script>
 <script src="app.js?v=35"></script>
+<script src="pwa.js"></script>
 </body>
 </html>

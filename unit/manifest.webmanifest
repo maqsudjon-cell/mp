@@ -1,0 +1,18 @@
+{
+  "id": "/unit/",
+  "name": "Yodla — Unit 1–4",
+  "short_name": "Yodla",
+  "description": "513 ta so‘zni faol eslash va intervalli takrorlash bilan o‘rganing.",
+  "lang": "uz",
+  "start_url": "/unit/",
+  "scope": "/unit/",
+  "display": "standalone",
+  "background_color": "#edf3fb",
+  "theme_color": "#edf3fb",
+  "categories": ["education", "books"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
