@@ -3,18 +3,34 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#f4efe6" />
+    <meta name="theme-color" content="#edf3fb" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="Yodla" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="application-name" content="Yodla" />
     <title>Yodla — Unit 1–5</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,560;9..144,650&family=Outfit:wght@400;500;600;700&display=swap"
-      rel="stylesheet"
-    />
+    <link rel="manifest" href="/unit/manifest.webmanifest" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/unit/icons/icon-192.png" />
+    <link rel="apple-touch-icon" href="/unit/icons/apple-touch-icon.png" />
     <script type="module" crossorigin src="/unit/assets/unit-M36XMUG4.js"></script>
     <link rel="stylesheet" crossorigin href="/unit/assets/unit-DUs8fYy1.css">
+    <link rel="stylesheet" href="/unit/app.css">
+    <script src="/unit/app.js" defer></script>
   </head>
   <body>
+    <header class="app-topbar">
+      <div class="app-brand"><img src="/unit/icons/icon-192.png" width="40" height="40" alt=""><div><strong>Yodla</strong><span>Unit 1–5</span></div></div>
+      <div class="app-actions"><span class="app-online" id="app-online">Onlayn</span><button class="app-icon-button" id="install-app" aria-label="Ilovani o‘rnatish"><svg viewBox="0 0 24 24"><path d="M12 3v12m0 0 4-4m-4 4-4-4M5 17v3h14v-3"/></svg></button><button class="app-icon-button" id="app-info" aria-label="Ilova va manbalar"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7h.01"/></svg></button></div>
+    </header>
     <div id="root"></div>
+    <dialog class="app-dialog" id="app-dialog" aria-labelledby="app-dialog-title">
+      <div class="dialog-handle" aria-hidden="true"></div>
+      <div class="dialog-header"><img src="/unit/icons/icon-192.png" width="54" height="54" alt=""><div><h2 id="app-dialog-title">Yodla</h2><p>Unit 1–5 · Web App</p></div><button class="app-icon-button" id="close-dialog" aria-label="Yopish"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
+      <div class="dialog-status"><i></i><div><strong id="app-mode">O‘rnatiladigan ilova</strong><p>650 so‘z · faol eslash · intervalli takrorlash. Darslar offline saqlanadi.</p></div></div>
+      <section class="dialog-section"><h3>Bosh ekranga o‘rnatish</h3><p id="install-help">Brauzeringiz ilovani o‘rnatish imkonini tekshirmoqda.</p><button class="dialog-primary" id="dialog-install">Ilovani o‘rnatish</button></section>
+      <section class="dialog-section"><h3>Manbalar</h3><a class="source-row" href="/unit/unit-1-2-3-4-5.pdf" target="_blank" rel="noopener"><span>01</span><div><strong>Unit 1–5 o‘quv fayli</strong><p>So‘zlar va mashqlarning PDF nusxasi.</p></div><b>↗</b></a><a class="source-row" href="/unit/unit-1-2-3.txt" target="_blank" rel="noopener"><span>02</span><div><strong>So‘zlar ro‘yxati</strong><p>O‘quv materialining matn nusxasi.</p></div><b>↗</b></a></section>
+      <p class="dialog-note">Natijalar faqat shu qurilmada saqlanadi. Yodla Web App · 1.0.0</p>
+    </dialog>
   </body>
 </html>
