@@ -108,8 +108,8 @@ def page(show):
 <body>
 <div class="atmosphere" aria-hidden="true"><img src="wall.jpg" alt=""></div>
 <div id="app"></div>
-<script src="data.js?v=38"></script>
-<script src="app.js?v=38"></script>
+<script src="data.js?v=39"></script>
+<script src="app.js?v=39"></script>
 </body>
 </html>
 """
