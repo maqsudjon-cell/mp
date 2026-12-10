@@ -1,6 +1,6 @@
-const CACHE = 'yodla-app-v2';
+const CACHE = 'yodla-app-v5';
 const CORE = [
-  './', './index.html', './app.css', './app.js', './manifest.webmanifest',
+  './', './index.html', './app.css', './app.js', './hikoya.css', './hikoya.js', './hikoya-data.js', './manifest.webmanifest',
   './assets/unit-M36XMUG4.js', './assets/unit-DUs8fYy1.css',
   './unit-1-2-3-4-5.pdf', './unit-1-2-3.txt',
   './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png', './icons/apple-touch-icon.png'
