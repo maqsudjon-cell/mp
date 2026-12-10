@@ -9,6 +9,51 @@
     return sentence.replace(TOKEN, fn);
   }
   const UNITS = [1, 2, 3, 4, 5];
+  const SCENE_IMG = "/unit/hikoya-img/";
+  const SCENES = {
+    1: [
+      { from: 1, alt: "A director in a beret points at a science-fiction wedding set at dawn.", uz: "Rejissyor ertalabki suratga olishni rejalashtiradi" },
+      { from: 2, alt: "The shy, well-built male star with fair hair helps a crew member pick up papers.", uz: "Bosh qahramon: tortinchoq, mehribon aktyor" },
+      { from: 4, alt: "The slim actress with golden wavy hair frowns at a lazy, disorganised assistant.", uz: "Aktrisa va dangasa yordamchi" },
+      { from: 6, alt: "The two actors laugh at mismatched clothes in a costume room above a gym.", uz: "Kiyimlarni kiyib ko‘rish" },
+      { from: 8, alt: "The actress shares her feelings with the actor, now in a formal suit.", uz: "His-tuyg‘ularni bo‘lishish va ishonch" },
+      { from: 9, alt: "A fortune teller with a crystal ball, a raider near a treasure chest, and a cheering director.", uz: "Folbin, talonchi va xazina" }
+    ],
+    2: [
+      { from: 1, alt: "A reporter types an article under a framed photo of a handsome actor.", uz: "Jurnalist maqola yozmoqda" },
+      { from: 3, alt: "The actor makes pottery in his country garden beside his Alsatian dog.", uz: "Tabiatga yaqin oddiy hayot" },
+      { from: 5, alt: "The actor steers a boat on a film set with a mermaid, a vampire and a huge machine below.", uz: "Suv parisi va vampir haqidagi film" },
+      { from: 6, alt: "The actor and a lawyer in love at a café; she points at a suitcase full of snacks.", uz: "Advokat bilan muhabbat" },
+      { from: 7, alt: "At a fashion show the actor looks uncomfortable while the lawyer looks outstanding.", uz: "Moda ko‘rgazmasida" },
+      { from: 8, alt: "The reporter interviews the actor in his pottery studio.", uz: "Intervyu va xulosa" }
+    ],
+    3: [
+      { from: 1, alt: "Two travellers arrive at a cheerful guest-house; a local man gives directions.", uz: "Mehmonxonaga kelish" },
+      { from: 2, alt: "A stormy night at a muddy camp-site with lightning and pouring rain.", uz: "Bo‘ronli, yomon boshlanish" },
+      { from: 3, alt: "On a sunny beach the narrator holds his twisted ankle while a big snail crawls near.", uz: "Quyoshli plyaj va burilgan to‘piq" },
+      { from: 4, alt: "Two friends look out of a mossy cave at a palace, a temple and a cathedral.", uz: "Diqqatga sazovor joylar" },
+      { from: 5, alt: "Friends eat paella, curry and fruit at a crowded square with an open-air concert.", uz: "Mazali taomlar va konsert" },
+      { from: 7, alt: "The two friends scuba-dive in clear water among colourful fish.", uz: "Suv ostida sho‘ng‘ish" },
+      { from: 9, alt: "Children build a snowman on a snowy slope as the friends wave on the way to the ferry.", uz: "Qor, qorbobo va parom" }
+    ],
+    4: [
+      { from: 1, alt: "A local woman gives two friends directions on a colourful coastal street.", uz: "Yo‘l so‘rash: “You can’t miss it”" },
+      { from: 3, alt: "The friends shake hands with a local musician; a tiny old chalet stands on the hill.", uz: "Musiqachi bilan tasodifiy uchrashuv" },
+      { from: 4, alt: "A misty coastal path with a cable car, a statue, a bridge, waves and a stale roll.", uz: "Yo‘l bo‘ylab: tovushlar va taom" },
+      { from: 6, alt: "A Pacific sunset with windsurfers, a theme park, a skyscraper and a souvenir stall.", uz: "Suv sporti va quyosh botishi" },
+      { from: 7, alt: "Their car has run out of petrol on a quiet forest road; a squirrel chases a bird.", uz: "Benzin tugab qoldi" },
+      { from: 9, alt: "The friends relax by a peaceful lake near the old chalet at sunset.", uz: "Ko‘l bo‘yida tinchlik" }
+    ],
+    5: [
+      { from: 1, alt: "A professor and his student sail a small boat into a dark rocky bay at night.", uz: "Oysiz tun, qo‘ltiqqa suzib kirish" },
+      { from: 2, alt: "The two men, soaked and shivering, in a thunderstorm by their boat.", uz: "Yarim tunda bo‘ron" },
+      { from: 3, alt: "A silver spaceship in a hole on the cliff; the student screams, the professor whispers.", uz: "Kosmik kema topiladi" },
+      { from: 5, alt: "A grey-furred alien aims a strange tool; the student has fallen on the rocks.", uz: "Kulrang mo‘ynali maxluq" },
+      { from: 7, alt: "At dawn they open the cage; the alien’s pet jumps into a pool as the spaceship flies off.", uz: "Qafas ochiladi, kema uchib ketadi" },
+      { from: 9, alt: "Back home under a street lamp, and the professor writing the story at his desk.", uz: "Uyga qaytish va hikoya yozish" }
+    ]
+  };
+
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const narrowQuery = window.matchMedia("(max-width: 700px)");
   const lookup = {};
@@ -277,7 +322,10 @@
     plotEn.textContent = storyData.plotEn;
     plotUz.textContent = storyData.plotUz;
     story.replaceChildren();
+    const scenes = SCENES[unit] || [];
     storyData.sentences.forEach((sentence, index) => {
+      const sceneIndex = scenes.findIndex(scene => scene.from === index + 1);
+      if (sceneIndex !== -1) story.appendChild(renderScene(scenes, sceneIndex, storyData.sentences.length));
       story.appendChild(renderSentence(sentence, index));
     });
     const missed = words.filter(word => !used.has(word.en))
@@ -301,6 +349,35 @@
       speakButton.hidden = true;
       story.querySelectorAll(".hikoya-speak-one").forEach(button => { button.hidden = true; });
     }
+  }
+
+  function renderScene(scenes, sceneIndex, total) {
+    const scene = scenes[sceneIndex];
+    const next = scenes[sceneIndex + 1];
+    const last = next ? next.from - 1 : total;
+    const range = last > scene.from ? scene.from + "–" + last + "-gaplar" : scene.from + "-gap";
+    const figure = document.createElement("figure");
+    figure.className = "hikoya-scene";
+    const frame = document.createElement("div");
+    frame.className = "hikoya-scene-frame";
+    const img = document.createElement("img");
+    img.src = SCENE_IMG + "u" + unit + "-" + (sceneIndex + 1) + ".svg";
+    img.alt = scene.alt;
+    img.width = 1280;
+    img.height = 720;
+    img.loading = sceneIndex === 0 ? "eager" : "lazy";
+    img.decoding = "async";
+    img.addEventListener("load", () => frame.classList.add("is-loaded"));
+    img.addEventListener("error", () => { figure.hidden = true; });
+    frame.appendChild(img);
+    const caption = document.createElement("figcaption");
+    caption.lang = "uz";
+    const tag = document.createElement("span");
+    tag.className = "hikoya-scene-tag";
+    tag.textContent = range;
+    caption.append(tag, document.createTextNode(scene.uz));
+    figure.append(frame, caption);
+    return figure;
   }
 
   function renderSentence(sentence, index) {
