@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#0c0b0a">
+<meta name="description" content="Forrest Gump: AIFU Edition. Speaking mustaqil ishi uchun dublyaj studiyasi.">
+<title>Forrest Gump: AIFU Edition · Dublyaj studiyasi</title>
+<link rel="icon" href="feather.svg" type="image/svg+xml">
+<link rel="stylesheet" href="app.css?v=1">
+</head>
+<body>
+<header class="top">
+  <button class="brand" type="button" data-act="home" aria-label="Bosh sahifa">
+    <img src="feather.svg" alt="" width="22" height="22"><span><b>Forrest Gump</b> · AIFU Edition</span>
+  </button>
+  <div class="top-r" id="topR"></div>
+</header>
+
+<main id="view" aria-live="polite"></main>
+
+<nav class="tabs" id="tabs" hidden>
+  <button type="button" data-act="tab" data-arg="mine"><span class="ti">●</span>Gaplarim</button>
+  <button type="button" data-act="tab" data-arg="scenes"><span class="ti">▶</span>Sahnalar</button>
+  <button type="button" data-act="tab" data-arg="script"><span class="ti">¶</span>Ssenariy</button>
+</nav>
+
+<section class="stage" id="stage" hidden aria-modal="true" role="dialog">
+  <div class="st-top">
+    <button class="icon" type="button" data-act="close" aria-label="Yopish">✕</button>
+    <button class="icon" type="button" data-act="prev" id="stPrev" aria-label="Oldingi gap">‹</button>
+    <div class="ttl" id="stTitle"></div>
+    <button class="icon" type="button" data-act="nextline" id="stNext" aria-label="Keyingi gap">›</button>
+  </div>
+  <div class="st-vid">
+    <video id="stv" playsinline webkit-playsinline muted preload="auto"></video>
+    <div class="st-count" id="stCount"></div>
+    <div class="st-rec" id="stRec" hidden><i></i>REC <span id="stRecT">0:00</span></div>
+    <div class="st-tag" id="stTag"></div>
+    <div class="st-load" id="stLoad" hidden><div><div class="spin"></div><p id="stLoadT">Yuklanmoqda…</p></div></div>
+  </div>
+  <div class="meter" id="stMeter" hidden><i></i></div>
+  <div class="st-body" id="stBody"></div>
+</section>
+
+<div class="modal" id="modal" hidden><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="data.js?v=1"></script>
+<script src="app.js?v=1"></script>
+</body>
+</html>
