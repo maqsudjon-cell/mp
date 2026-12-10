@@ -26,7 +26,17 @@
 
 body.hikoya-open #root { display: none; }
 body.hikoya-open .app-topbar {
-  background: rgba(237, 243, 251, .92);
+  background: rgba(237, 243, 251, .96);
+}
+body.hikoya-open {
+  --hikoya-stick: calc(12px + env(safe-area-inset-top, 0px) + 74px);
+  scroll-padding-top: calc(var(--hikoya-stick) + var(--hikoya-bar, 118px) + 12px);
+  scroll-padding-bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+}
+@media (max-width: 600px) {
+  body.hikoya-open {
+    --hikoya-stick: calc(8px + env(safe-area-inset-top, 0px) + 74px);
+  }
 }
 
 .hikoya {
@@ -34,9 +44,16 @@ body.hikoya-open .app-topbar {
   margin: 14px auto calc(28px + env(safe-area-inset-bottom));
 }
 .hikoya-bar {
+  position: sticky;
+  top: var(--hikoya-stick);
+  z-index: 14;
   display: grid;
   gap: 8px;
   margin-bottom: 12px;
+  padding-top: 10px;
+  padding-bottom: 10px;
+  background: #edf3fb;
+  box-shadow: 0 -32px 0 #edf3fb;
 }
 .hikoya-units {
   display: grid;
@@ -62,8 +79,8 @@ body.hikoya-open .app-topbar {
   font-weight: 700;
 }
 .hikoya-units button[aria-selected="true"] {
-  color: #0a84ff;
-  background: rgba(104, 116, 137, .14);
+  color: #0b3d86;
+  background: rgba(11, 61, 134, .12);
 }
 .hikoya-tools {
   display: grid;
@@ -74,8 +91,8 @@ body.hikoya-open .app-topbar {
   min-height: 44px;
   padding: 0 8px;
   color: #24324c;
-  background: rgba(255, 255, 255, .5);
-  border: 1px solid rgba(255, 255, 255, .75);
+  background: #fff;
+  border: 1px solid rgba(210, 220, 235, .9);
   border-radius: 14px;
   box-shadow: inset 0 1px 0 white;
   font-family: var(--font-sans);
@@ -86,8 +103,8 @@ body.hikoya-open .app-topbar {
 }
 .hikoya-tools button[aria-pressed="true"] {
   color: #fff;
-  background: linear-gradient(145deg, #25a0ff, #0a84ff 55%, #006cdf);
-  border-color: rgba(255, 255, 255, .45);
+  background: #0b3d86;
+  border-color: transparent;
 }
 .hikoya-card {
   padding: 22px 20px 20px;
@@ -100,7 +117,7 @@ body.hikoya-open .app-topbar {
 }
 .hikoya-kicker {
   margin: 0;
-  color: var(--color-muted);
+  color: #536278;
   font-size: 12px;
   font-weight: 700;
   letter-spacing: .04em;
@@ -146,7 +163,7 @@ body.hikoya-open .app-topbar {
   font-weight: 700;
   letter-spacing: .04em;
   text-transform: uppercase;
-  color: var(--color-muted);
+  color: #536278;
 }
 .hikoya-plot-en {
   margin: 8px 0 0;
@@ -177,7 +194,7 @@ body.hikoya-open .app-topbar {
 .hikoya-num {
   grid-area: num;
   padding-top: .4em;
-  color: #8b98ad;
+  color: #536278;
   font-family: var(--font-sans);
   font-size: 12px;
   font-weight: 700;
@@ -196,8 +213,8 @@ body.hikoya-open .app-topbar {
   border-radius: 12px;
 }
 .hikoya-speak-one[aria-pressed="true"] {
-  color: #0a84ff;
-  background: rgba(10, 132, 255, .12);
+  color: #0b3d86;
+  background: rgba(11, 61, 134, .12);
 }
 .hikoya-speak-one svg {
   width: 16px;
@@ -226,7 +243,7 @@ body.hikoya-open .app-topbar {
 .hikoya-word:hover { background: rgba(10, 132, 255, .26); }
 .hikoya-word[aria-expanded="true"] {
   color: #fff;
-  background: #0a84ff;
+  background: #0b3d86;
   box-shadow: none;
 }
 .hikoya-word:focus-visible,
@@ -240,13 +257,12 @@ body.hikoya-open .app-topbar {
   outline: 2px solid #0a84ff;
   outline-offset: 2px;
 }
-.hikoya.is-plain .hikoya-word:not(.is-hidden-answer) {
+.hikoya.is-plain .hikoya-word:not(.is-hidden-answer):not([aria-expanded="true"]) {
   color: inherit;
   background: none;
   box-shadow: none;
 }
-.hikoya.is-plain .hikoya-word:not(.is-hidden-answer):hover,
-.hikoya.is-plain .hikoya-word[aria-expanded="true"] {
+.hikoya.is-plain .hikoya-word:not(.is-hidden-answer):not([aria-expanded="true"]):hover {
   color: #0b3d86;
   background: rgba(10, 132, 255, .16);
   box-shadow: inset 0 -1px 0 rgba(10, 84, 180, .45);
@@ -281,7 +297,7 @@ body.hikoya-open .app-topbar {
 }
 .hikoya-unused p {
   margin: 0 0 10px;
-  color: var(--color-muted);
+  color: #536278;
   font-size: 13px;
   line-height: 1.45;
 }
@@ -303,7 +319,7 @@ body.hikoya-open .app-topbar {
 }
 .hikoya-chip[aria-expanded="true"] {
   color: #fff;
-  background: #0a84ff;
+  background: #0b3d86;
   border-color: transparent;
 }
 .hikoya-close {
@@ -348,12 +364,12 @@ body.hikoya-open .app-topbar {
 }
 .hikoya-pop-lemma {
   margin: 3px 0 0;
-  color: var(--color-muted);
+  color: #536278;
   font-size: 12px;
 }
 .hikoya-pop-pos {
   margin: 6px 0 0;
-  color: var(--color-muted);
+  color: #536278;
   font-size: 11px;
   font-weight: 700;
   letter-spacing: .06em;
@@ -374,7 +390,7 @@ body.hikoya-open .app-topbar {
 .hikoya-pop-alts,
 .hikoya-pop-note {
   margin: 6px 0 0;
-  color: var(--color-muted);
+  color: #536278;
   font-size: 12px;
   line-height: 1.4;
 }

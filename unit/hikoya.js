@@ -158,9 +158,22 @@
     }
     closePanel();
   });
+  function syncChromeOffset() {
+    const topbar = document.querySelector(".app-topbar");
+    const bar = root.querySelector(".hikoya-bar");
+    if (!topbar || !bar) return;
+    const top = parseFloat(getComputedStyle(topbar).top) || 0;
+    const height = topbar.getBoundingClientRect().height;
+    const stick = Math.ceil(top + height + 12) + "px";
+    const barHeight = Math.ceil(bar.getBoundingClientRect().height) + "px";
+    document.body.style.setProperty("--hikoya-stick", stick);
+    document.body.style.setProperty("--hikoya-bar", barHeight);
+  }
   window.addEventListener("resize", () => {
+    syncChromeOffset();
     if (!pop.hidden && activeButton) placePop(activeButton);
   });
+  if (window.visualViewport) window.visualViewport.addEventListener("resize", syncChromeOffset);
   window.addEventListener("scroll", () => {
     if (!pop.hidden && activeButton && !narrowQuery.matches) placePop(activeButton);
   }, { passive: true });
@@ -220,6 +233,7 @@
     document.body.classList.add("hikoya-open");
     openButton.setAttribute("aria-expanded", "true");
     render();
+    syncChromeOffset();
     title.focus({ preventScroll: true });
     window.scrollTo({ top: 0, behavior: reduced ? "auto" : "smooth" });
   }
