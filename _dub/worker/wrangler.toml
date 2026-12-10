@@ -1,0 +1,19 @@
+# API for maqsudjon.com/dub. Deploy: cd _dub/worker && npx wrangler deploy
+# Secret: DUB_CODE (the group code), set with `npx wrangler secret put DUB_CODE`.
+name = "aifu-dub"
+main = "src/index.js"
+compatibility_date = "2026-09-01"
+account_id = "4557ad9d1cfdab71d52e76505eafa31c"
+workers_dev = true
+
+[vars]
+ALLOWED_ORIGINS = "https://maqsudjon.com,https://www.maqsudjon.com"
+
+[[kv_namespaces]]
+binding = "MEDIA"
+id = "d03a8798196d4872b09d938846b383e6"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "aifu-dub"
+database_id = "eea57c42-87dc-48c9-b436-c9f11b2167d3"
