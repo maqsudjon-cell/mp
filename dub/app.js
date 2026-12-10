@@ -1,13 +1,23 @@
-/* Forrest Gump: AIFU Edition, dubbing studio (maqsudjon.com/dub).
-   Data: data.js (window.DUB). API: _dub/worker (Cloudflare). No build step. */
+/* Dubbing studio for the AIFU speaking project (maqsudjon.com/dub). Two options the group chooses from:
+   1. Forrest Gump (film), 2. The Wild Robot (multfilm). Data: data.js, data-robot.js (window.DUB_PROJECTS),
+   picked by ?p= or the last choice. API: _dub/worker (Cloudflare). No build step. */
 (() => {
   "use strict";
-  const D = window.DUB;
+  const LS = {
+    get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+    set(k, v) { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { /* private mode */ } },
+  };
+  const QS = new URLSearchParams(location.search);
+  const ALL = window.DUB_PROJECTS || {};
+  const ORDER = Object.keys(ALL).sort((a, b) => ALL[a].option - ALL[b].option);
+  const PID = ALL[QS.get("p")] ? QS.get("p") : ALL[LS.get("dub.project")] ? LS.get("dub.project") : ORDER[0];
+  LS.set("dub.project", PID);
+  const D = ALL[PID];
+  const PFX = D.prefix || ""; // takes of this project are stored as PFX + line id
   const $ = (s, el = document) => el.querySelector(s);
   const $$ = (s, el = document) => Array.from(el.querySelectorAll(s));
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const isLocal = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
-  const QS = new URLSearchParams(location.search);
   const API = (isLocal && QS.get("api")) || D.api;
   const FAKE_MIC = isLocal && QS.has("fakemic");
   const V = D.version;
@@ -36,10 +46,6 @@
   const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
 
   /* ---------------------------------------------------------------- state */
-  const LS = {
-    get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
-    set(k, v) { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { /* private mode */ } },
-  };
   const st = {
     person: CAST_BY[LS.get("dub.person")] ? LS.get("dub.person") : null,
     key: LS.get("dub.key") || "",
@@ -121,15 +127,27 @@
       setTakes(j.takes || []);
     } catch (e) { if (e.message !== "code") toast("Holatni yuklab bo‘lmadi. Internetni tekshiring."); }
   }
+  /* the line id of a take in this project, or null for the other project's takes ("R1.01" belongs to robot) */
+  const localId = (line) => (PFX ? (line.startsWith(PFX) ? line.slice(PFX.length) : null) : /^[A-Z]\d/.test(line) ? null : line);
   function setTakes(list) {
     st.takes = list; st.latest = {};
-    for (const t of list) { const c = st.latest[t.line]; if (!c || t.created > c.created) st.latest[t.line] = t; }
+    for (const t of list) {
+      const id = localId(t.line); if (!id || !BY_ID[id]) continue;
+      const c = st.latest[id]; if (!c || t.created > c.created) st.latest[id] = t;
+    }
     st.loaded = true; render();
     if (S.open && S.mode === "studio" && !["rec", "play", "saving", "stopping"].includes(S.phase)) renderStage();
   }
 
   /* ---------------------------------------------------------------- views */
-  const FEATHER = `<img src="feather.svg?v=${V}" alt="" width="64" height="64">`;
+  const ICON = `<img src="${esc(D.icon)}?v=${V}" alt="" width="64" height="64">`;
+  function projHTML() {
+    if (ORDER.length < 2) return "";
+    return `<div class="proj" role="group" aria-label="Variant">${ORDER.map((id) => { const p = ALL[id];
+      return `<button type="button" class="${id === PID ? "on" : ""}" data-act="proj" data-arg="${esc(id)}" aria-pressed="${id === PID}">
+        <img src="${esc(p.icon)}?v=${p.version}" alt="" width="26" height="26"><span><small>${p.option} · ${esc(p.kind)}</small><b>${esc(p.title)}</b></span></button>`;
+    }).join("")}</div>`;
+  }
   function progHTML(done, total, segs) {
     const bars = segs || `<i style="width:${(100 * done) / total}%"></i>`;
     return `<div class="prog"><div class="pt"><span>Tasdiqlangan gaplar</span><b>${done} / ${total}</b></div><div class="pbar">${bars}</div></div>`;
@@ -152,14 +170,11 @@
       <li>Quloqchin shart emas: yozish paytida video ovozsiz bo‘ladi.</li>
       <li><b>Ekranda</b> degan gaplarda qahramonning labiga qarab gapiring. <b>Ovoz ortda</b> gaplarda erkinroq bo‘lsa ham mayli.</li>
       <li>Filmdagidek hissiyot bilan gapiring. Kulgili joylarda jilmayib gapirsangiz, ovozda eshitiladi.</li>
+      ${(D.tips || []).map((t) => `<li>${esc(t)}</li>`).join("")}
       <li>Ovoz yozish ishlamasa, sahifani Safari yoki Chrome’da oching. Telegram ichidagi brauzerda mikrofon ishlamasligi mumkin.</li>
     </ul></div></details>
     <details><summary>Oxirida qanday video chiqadi?</summary><div class="in"><ul>
-      <li>Mashq videosidagi kartochkalar (“1/4 Skameyka”, “Bonus: Bubba”) va rangli yozuvlar faqat mashq uchun edi. Yakuniy videoda ular bo‘lmaydi.</li>
-      <li>To‘rt sahna bitta film bo‘lib ketadi: orada silliq o‘tish, filmning musiqasi va shovqinlari qoladi, gapirgan ovozlar faqat bizniki.</li>
-      <li>Bubba qismi skameykadagi hikoyaning davomi bo‘lib, alohida “bonus” yozuvisiz keladi.</li>
-      <li>Boshida qisqa nom, oxirida titrlar (rollar va ismlarimiz).</li>
-      <li>1080p, ikki xil: subtitrsiz va inglizcha subtitr bilan.</li>
+      ${D.final.map((t) => `<li>${esc(t)}</li>`).join("")}
     </ul></div></details>`;
   }
 
@@ -168,11 +183,12 @@
     const segs = D.cast.map((c) => `<i style="--c:${c.color};width:${(100 * doneCount(linesOf(c.name))) / total}%"></i>`).join("");
     return `
     <section class="hero">
-      ${FEATHER}
-      <p class="kicker" style="margin-top:10px">Speaking · mustaqil ish</p>
-      <h1>Forrest Gump</h1>
-      <p class="ed">AIFU Edition</p>
-      <p class="lead">Dublyaj studiyasi. Har kim o‘z gaplarini shu yerda, videoga qarab yozadi.</p>
+      ${ICON}
+      <p class="kicker" style="margin-top:10px">Speaking · ${D.option}-variant · ${esc(D.kind)}</p>
+      <h1>${esc(D.title)}</h1>
+      <p class="ed">${esc(D.edition)}</p>
+      <p class="lead">${esc(D.about)}</p>
+      <p class="lead small">Dublyaj studiyasi: har kim o‘z gaplarini shu yerda, videoga qarab yozadi.${ORDER.length > 1 ? " Ikki variant bor: ikkalasini ko‘rib, guruh bilan bittasini tanlaymiz." : ""}</p>
       ${st.loaded ? progHTML(doneCount(LINES), total, segs) : ""}
     </section>
     <h2 class="h">Siz kimsiz?</h2>
@@ -233,7 +249,7 @@
 
   function scriptHTML() {
     let h = `<section class="pagehead"><p class="kicker">Ssenariy</p><h1>To‘liq matn</h1>
-      <p class="lead">${LINES.length} ta gap, 4 sahna. ${st.person ? "Sizning gaplaringiz ajratib ko‘rsatilgan." : ""}</p></section>
+      <p class="lead">${LINES.length} ta gap, ${D.scenes.length} sahna. ${st.person ? "Sizning gaplaringiz ajratib ko‘rsatilgan." : ""}</p></section>
       <div class="who-sum">${D.cast.map((c) => { const ls = linesOf(c.name);
         return `<div style="--c:${c.color}"><b>${esc(c.name)}</b><span>${esc(c.about)}</span><span>${ls.length} gap · ${wordsOf(ls)} so‘z</span></div>`; }).join("")}</div>`;
     for (const sc of D.scenes) {
@@ -258,12 +274,12 @@
     const tabs = $("#tabs");
     if (!st.person) {
       tabs.hidden = true;
-      $("#view").innerHTML = homeHTML();
+      $("#view").innerHTML = projHTML() + homeHTML();
       return;
     }
     tabs.hidden = false;
     $$("#tabs button").forEach((b) => b.classList.toggle("on", b.dataset.arg === st.tab));
-    $("#view").innerHTML = st.tab === "scenes" ? scenesHTML() : st.tab === "script" ? scriptHTML() : mineHTML();
+    $("#view").innerHTML = projHTML() + (st.tab === "scenes" ? scenesHTML() : st.tab === "script" ? scriptHTML() : mineHTML());
   }
 
   /* ---------------------------------------------------------------- media cache */
@@ -595,7 +611,7 @@
           if (!cur) { box.innerHTML = ""; S.words = null; }
           else {
             const l = BY_ID[cur.id], p = personOf(l), taken = !!st.latest[l.id];
-            const spans = l.spans.filter((sp) => sp.t === cur.t);
+            const spans = l.spans.filter((sp) => sp.t === cur.t && (cur.s == null || Math.abs(sp.s - cur.s) < 0.02));
             const sp = spans.length ? spans : [{ s: cur.show, e: cur.hide, t: cur.t }];
             box.innerHTML = `<div style="--c:${p.color}"><div class="who">${esc(D.roles[l.role])} <i>· ${esc(p.name)} · ${l.id}${S.sceneMode === "ours" && !taken ? " · hali yozilmagan" : ""}</i></div>
               <div class="bigline${S.sceneMode === "ours" && !taken ? "" : " live"}">${lineHTML(sp)}</div></div>`;
@@ -721,7 +737,7 @@
     const l = S.line, tk = S.take;
     S.phase = "saving"; S.save = 0; renderStage();
     const wav = encodeWav(tk.samples, tk.rate);
-    const q = new URLSearchParams({ line: l.id, person: st.person, rate: String(tk.rate), dur: tk.dur.toFixed(3), vt0: tk.vt0.toFixed(3), peak: tk.peak.toFixed(3) });
+    const q = new URLSearchParams({ line: PFX + l.id, person: st.person, rate: String(tk.rate), dur: tk.dur.toFixed(3), vt0: tk.vt0.toFixed(3), peak: tk.peak.toFixed(3) });
     try {
       const res = await upload(API + "/api/takes?" + q, wav, (p) => { S.save = p; const b = $("#saveBtn"); if (b) b.textContent = `Saqlanmoqda… ${Math.round(p * 100)}%`; });
       Media.keepLocal(res.take.id, wav);
@@ -868,6 +884,12 @@
 
   /* ---------------------------------------------------------------- events */
   const ACTS = {
+    proj: (id) => {
+      if (id === PID || !ALL[id]) return;
+      LS.set("dub.project", id);
+      const q = new URLSearchParams(location.search); q.set("p", id);
+      location.replace(location.pathname + "?" + q.toString());
+    },
     home: () => { if (S.open) closeStage(); st.tab = "mine"; LS.set("dub.tab", "mine"); render(); window.scrollTo(0, 0); },
     pick: (name) => { st.person = name; LS.set("dub.person", name); st.tab = "mine"; LS.set("dub.tab", "mine"); render(); window.scrollTo(0, 0); if (!st.key) needCode().catch(() => {}); },
     who: () => { st.person = null; LS.set("dub.person", null); render(); window.scrollTo(0, 0); },
@@ -910,7 +932,13 @@
   });
   window.addEventListener("resize", () => { if (S.open && S.phase === "review" && S.take) drawWave(S.take, S.line); });
 
+  /* header, tab title and theme for the chosen project */
+  document.documentElement.dataset.proj = PID;
+  document.title = `${D.title}: ${D.edition} · Dublyaj studiyasi`;
+  $(".brand").innerHTML = `<img src="${esc(D.icon)}?v=${V}" alt="" width="22" height="22"><span><b>${esc(D.title)}</b> · ${esc(D.edition)}</span>`;
+  const fav = $('link[rel="icon"]'); if (fav) fav.href = D.icon;
+
   render();
   refreshTakes();
-  window.__dub = { st, S, BY_ID, API }; // for debugging in the console
+  window.__dub = { PID, st, S, BY_ID, API }; // for debugging in the console
 })();

@@ -1,7 +1,7 @@
 """Export clean scene videos (no subtitles, no cards) and the line timings for maqsudjon.com/dub.
 
-Usage: python -I web_export.py <clips_dir> <out_dir>
-Writes <out_dir>/S1.mp4 .. S4.mp4 (960x408, H.264 + AAC) and <out_dir>/scenes.json.
+Usage: [DUB_PROJECT=robot] python -I web_export.py <clips_dir> <out_dir>
+Writes <out_dir>/S1.mp4 .. S4.mp4 (R1.. for robot; 960x408, H.264 + AAC) and <out_dir>/scenes.json.
 Line times are scene-local seconds in these files (same edit as the rehearsal video).
 """
 import json, os, subprocess, sys
@@ -29,8 +29,7 @@ def graph(sc, length):
     tail = f"crop={sc['crop']},scale={VW}:{VH}:flags=lanczos,setsar=1"
     p = []
     for i, (a, b) in enumerate(sc["segs"]):
-        dec = "decimate=cycle=5," if sc.get("decimate") else ""
-        p.append(f"[0:v]trim=start={a}:end={b},setpts=PTS-STARTPTS,{dec}fps={FPS},{tail}[v{i}]")
+        p += build.seg_video(sc, i, tail)
         p.append(f"[0:a]atrim=start={a}:end={b},asetpts=PTS-STARTPTS,aresample=48000[a{i}]")
     starts, _ = build.seg_layout(sc)
     cv, ca = "v0", "a0"
@@ -53,7 +52,7 @@ def graph(sc, length):
 scenes = []
 for idx, sc in enumerate(build.SCENES, 1):
     ev, length = build.events(sc)
-    name = f"S{idx}"
+    name = f"{build.TEXT['vid']}{idx}"
     raw = os.path.join(OUT_DIR, f"_{name}_raw.mkv")
     out = os.path.join(OUT_DIR, f"{name}.mp4")
     if not (os.path.exists(out) and os.path.getsize(out) > 0):
@@ -79,7 +78,7 @@ for idx, sc in enumerate(build.SCENES, 1):
             sp.append({"s": round(build.to_out(sc, a), 3), "e": round(build.to_out(sc, b), 3),
                        "t": chunk or text, "vo": bool(s[3] if len(s) > 3 else vo)})
         lines.append({"id": cue, "role": role, "vo": bool(vo), "text": text, "spans": sp})
-    subs = [{"id": e["cue"], "show": e["show"], "hide": e["hide"], "t": e["text"]} for e in ev]
+    subs = [{"id": e["cue"], "s": round(e["s"], 3), "show": e["show"], "hide": e["hide"], "t": e["text"]} for e in ev]
     scenes.append({"key": name, "n": sc["n"], "title": sc["title"], "en": sc["en"],
                    "length": round(length, 3), "file": f"{name}.mp4", "bytes": os.path.getsize(out),
                    "lines": lines, "subs": subs})
