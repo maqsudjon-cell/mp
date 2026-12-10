@@ -1,4 +1,4 @@
-const CACHE = 'yodla-app-v4';
+const CACHE = 'yodla-app-v5';
 const CORE = [
   './', './index.html', './app.css', './app.js', './hikoya.css', './hikoya.js', './hikoya-data.js', './manifest.webmanifest',
   './assets/unit-M36XMUG4.js', './assets/unit-DUs8fYy1.css',

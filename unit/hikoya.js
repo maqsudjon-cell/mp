@@ -488,7 +488,7 @@
     if (voice) utterance.voice = voice;
     speakingId = id;
     utterance.onend = () => { if (speakingId === id) finishSpeech(); };
-    utterance.onerror = () => finishSpeech();
+    utterance.onerror = () => { if (speakingId === id) finishSpeech(); };
     syncSpeechLabels(button);
     window.speechSynthesis.speak(utterance);
     keepAlive = window.setInterval(() => {
