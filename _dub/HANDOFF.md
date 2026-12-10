@@ -1,29 +1,38 @@
 # maqsudjon.com/dub: hand-off notes
 
-The dubbing studio for the AIFU speaking assignment, "Forrest Gump: AIFU Edition". The group records an original
-English parody script (52 lines, 4 scenes) over film clips, then the final dub is mixed from the approved takes.
+The dubbing studio for the AIFU speaking assignment. Two options; the group picks one:
+
+1. "Forrest Gump: AIFU Edition" (film): original English parody script, 52 lines, 4 scenes.
+2. "The Wild Robot: AIFU Edition" (multfilm): original English parody script, 71 lines, 3 scenes. Roz is a robot English
+   teacher on the island, the possum kids fake being sick to skip a test, Fink helps her name her first student.
+
+The group records the script over film clips in the browser, then the final dub is mixed from the approved takes.
 Folders starting with `_` are not published by GitHub Pages, so this folder is repo-only.
 
 ## Parts
 
 | Part | Where | Notes |
 |---|---|---|
-| Page | `dub/` (static, served at https://maqsudjon.com/dub/) | Vanilla JS. `noindex`, not in the sitemap. `data.js` is generated, do not edit by hand. |
-| API | `_dub/worker/` → Cloudflare Worker `aifu-dub`, https://aifu-dub.maqsudjon-polatov.workers.dev | Free plan. KV `MEDIA` (id `d03a8798196d4872b09d938846b383e6`): `video/S1..S4` scene videos, `take/<id>` WAV takes. D1 `aifu-dub`: table `takes` (see `schema.sql`). |
+| Page | `dub/` (static, served at https://maqsudjon.com/dub/) | Vanilla JS. `noindex`, not in the sitemap. `data.js` (Gump) and `data-robot.js` (robot) are generated, do not edit by hand. A switch at the top picks the option; `?p=gump` / `?p=robot` links straight to one, the last choice is kept in localStorage `dub.project`. |
+| API | `_dub/worker/` → Cloudflare Worker `aifu-dub`, https://aifu-dub.maqsudjon-polatov.workers.dev | Free plan. KV `MEDIA` (id `d03a8798196d4872b09d938846b383e6`): `video/S1..S4` (Gump) and `video/R1..R3` (robot) scene videos, `take/<id>` WAV takes. D1 `aifu-dub`: table `takes` (see `schema.sql`). Robot takes are stored with an `R` before the line id (`R1.01`), so the two scripts never share a line. |
 | Group code | Worker secret `DUB_CODE` | Every route but `/api/health` needs it in `X-Dub-Key`. The owner has it. Change: `npx wrangler secret put DUB_CODE`. |
-| Tools | `_dub/tools/` | `build.py`: script v2 with line timings (`SCENES`) and the rehearsal-video builder. `web_export.py`: clean scene videos + `scenes.json`. `make_data.py`: writes `dub/data.js`, holds the `CAST` (who says which role). `transcribe.py`: faster-whisper word timings. |
+| Tools | `_dub/tools/` | `build.py`: the rehearsal-video builder, with the Gump script v2 and line timings (`SCENES`). `robot.py`: the robot script, roles and card texts; every tool runs on it with `DUB_PROJECT=robot`. `web_export.py`: clean scene videos + `scenes.json`. `make_data.py <project>`: writes the page data and holds each option's `cast` (who says which role). `transcribe.py`: faster-whisper word timings. |
 
-Cast (in `make_data.py`): Maqsudjon = Forrest (narrator); Mubina = Young Forrest; Jasmina = Jenny + bus driver;
-Javohir = Bubba + bus boys + bullies. Moving a role only needs `make_data.py` → `dub/data.js`; takes stay attached to line ids.
+Cast (in `make_data.py`), Gump: Maqsudjon = Forrest (narrator); Mubina = Young Forrest; Jasmina = Jenny + bus driver;
+Javohir = Bubba + bus boys + bullies. Robot: Jasmina = Roz (21 lines); Mubina = Pinktail + weasel 3 (15);
+Maqsudjon = Fink + possum kid 2, weasel 2, animal 2 (18); Javohir = Brightbill + possum kid 1, weasel 1, beaver, squirrel,
+animal 1 (17). The colours in `robot.py` `ROLE` follow the same people. Moving a role only needs `make_data.py` → the page
+data; takes stay attached to line ids.
 
 ## Deploy
 
 - Page: branch → PR to `main` → squash merge. GitHub Pages (legacy build, Jekyll) serves `main`.
   Bump the `?v=` query strings in `dub/index.html` when `app.js`, `app.css` or `data.js` change.
 - Worker: `cd _dub/worker && npx wrangler deploy` (account id is in `wrangler.toml`).
-- Scene videos (only if the edit changes): `python3 -I _dub/tools/web_export.py <clips_dir> <out_dir>`, then for each scene
-  `npx wrangler kv key put video/S1 --namespace-id d03a8798196d4872b09d938846b383e6 --path S1.mp4 --metadata '{"size":<bytes>}' --remote`,
-  regenerate `dub/data.js` and bump `VERSION` in `make_data.py` (it is the browser cache key).
+- Scene videos (only if the edit changes): `[DUB_PROJECT=robot] python3 -I _dub/tools/web_export.py <clips_dir> <out_dir>`, then for each scene
+  `npx wrangler kv key put video/S1 --namespace-id d03a8798196d4872b09d938846b383e6 --path S1.mp4 --metadata '{"size":<bytes>}' --remote`
+  (robot: `video/R1..R3`), bump that project's `version` in `make_data.py` (it is the browser cache key) and regenerate the data:
+  `python3 -I _dub/tools/make_data.py gump <out_dir>/scenes.json dub/data.js` or `... robot <out_dir>/scenes.json dub/data-robot.js`.
 
 ## How a take is stored
 
@@ -44,21 +53,31 @@ same edit used for the rehearsal video.
 
 ## Footage (not in git)
 
-YouTube sources and in/out points (seconds), all letterboxed 2.35:1:
+YouTube sources and in/out points (seconds), all letterboxed 2.35:1. Gump, in `clips/`:
 S1 `vdtqSaJO-iM` 0.5–46.0; S2 `rwkj2h0glnM` 9.5–148.5 (30 fps with duplicate frames, `decimate=cycle=5`);
 S3 `bSMxl1V8FSg` 0–105.0; S4 `H1nA1wanH2s` 21.0–34.9 + 38.75–52.3 + 77.4–117.2 (0.6 s dissolve before the last part).
 
+Robot, in `clips/robot/` (file names are the YouTube ids), official clips from Universal Pictures, Movieclips and IMDb:
+R1 `EJHR3fDhHJ8` 40.5–71.0 + 139.5–251.2 (0.5 s dissolve); R2 `_oyST-hoZNE` 22.3–166.85;
+R3 `ZWL5uCJSgWA` 0–68.85, with the film's title card (64.06–65.61) covered by the frame before it (`freeze` in `robot.py`)
+and the "in theaters" card after 68.9 left out. Checked, not used: `MUUhZoaU080` (swim lesson, 30 fps), `itG_qwvWP3A`
+(same scene with a TV watermark), `-AZcmx7bGmw` ("I could use a boost").
+
 ## Rehearsal video (local only, not in git)
 
-Original audio with our lines as subtitles, title cards per scene, 6:20. The owner shares the 480p phone copy with the group.
-`python3 -I _dub/tools/build.py <clips_dir> <work_dir> <out.mp4>` (needs Pillow). `<work_dir>` caches every piece as `.mkv`:
-delete one piece (e.g. `card_outro.mkv`) to re-render only that piece. Phone copy: two-pass x264 `-b:v 520k`, `scale=854:480`, AAC 96k, `+faststart`.
+Original audio with our lines as subtitles, title cards per scene: Gump 6:20 (`forrest-gump-aifu-mashq*.mp4`), robot 6:16
+(`the-wild-robot-aifu-mashq*.mp4`, at the repo root, git-ignored locally). The owner shares the 480p phone copies with the group.
+`[DUB_PROJECT=robot] python3 -I _dub/tools/build.py <clips_dir> <work_dir> <out.mp4>` (needs Pillow). `<work_dir>` caches every
+piece as `.mkv`: delete one piece (e.g. `card_outro.mkv`) to re-render only that piece; use a separate `<work_dir>` per project.
+Phone copy: two-pass x264 `-b:v 520k`, `scale=854:480`, AAC 96k, `+faststart`.
 
 ## Status
 
 - 2026-12-11: studio live; the owner kept the cast above and sent the group the link and code. The rehearsal video's last card now
   points to maqsudjon.com/dub (it used to say "send files on Telegram").
-- Next: wait for approved takes, then the final mix below.
+- 2026-12-11: option 2, The Wild Robot, added next to Gump (script, rehearsal video, scene videos, switch on the page).
+  The group is choosing between the two; the cast above is a proposal they can swap.
+- Next: the group picks one option; wait for approved takes, then the final mix below.
 
 ## Final video plan
 

@@ -111,6 +111,17 @@ SCENES = [
  ]),
 ]
 
+# Card and bar texts for this project. Another project (DUB_PROJECT=robot) brings its own ROLE, SCENES and
+# TEXT from <name>.py next to this file; the engine below is shared.
+TEXT = dict(bar="FORREST GUMP: AIFU EDITION", title="Forrest Gump",
+            chips=[["F", "Y", "J", "D"], ["B1", "K1", "U"]], group={"B1": "BOYS", "K1": "BULLIES"},
+            vid="S", icon=None)
+PROJECT = os.environ.get("DUB_PROJECT", "gump")
+if PROJECT != "gump":
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    _proj = __import__(PROJECT)
+    ROLE, SCENES, TEXT = _proj.ROLE, _proj.SCENES, _proj.TEXT
+
 # ---------------------------------------------------------------- timing
 def seg_layout(sc):
     """Output start of each segment (scene-local), and scene length."""
@@ -140,6 +151,7 @@ def events(sc):
             s, e, chunk = sp[:3]
             ev.append(dict(cue=cue, role=role, vo=(sp[3] if len(sp) > 3 else vo), text=chunk or text,
                            s=to_out(sc, s), e=to_out(sc, e)))
+    ev.sort(key=lambda x: x["s"])   # stable: lines already in time order keep their order
     for i, x in enumerate(ev):
         show = max(0.05, x["s"] - 0.15)
         need = 0.6 + 0.30 * nwords(x["text"])
@@ -191,7 +203,7 @@ F_SUB = av(31, 5)
 
 def top_bar(img, tag):
     d = ImageDraw.Draw(img)
-    spaced(d, (36, 36), "FORREST GUMP: AIFU EDITION", F_TOP, (190, 172, 156, 230), 2.2)
+    spaced(d, (36, 36), TEXT["bar"], F_TOP, (190, 172, 156, 230), 2.2)
     wt = sum(F_TOP.getlength(c) for c in tag) + 2.2 * (len(tag) - 1)
     spaced(d, (W - 36 - wt, 36), tag, F_TOP, (190, 172, 156, 230), 2.2)
     mid = "ASL OVOZ · MASHQ VERSIYASI"
@@ -235,6 +247,9 @@ def sub_image(tag, ev=None):
         d.text((W / 2, text_top + i * lh), ln, font=F_SUB, fill=(255, 255, 255, 255), anchor="ma")
     return img
 
+def icon(size_w, angle_deg=-18):
+    return TEXT["icon"](size_w, angle_deg) if TEXT.get("icon") else feather(size_w, angle_deg)
+
 def feather(size_w, angle_deg=-18, color=(246, 236, 222)):
     """Stylised feather drawn at 4x and downsampled (antialiased)."""
     k = 4
@@ -266,20 +281,22 @@ def feather(size_w, angle_deg=-18, color=(246, 236, 222)):
     return im.resize((im.width // k, im.height // k), Image.LANCZOS)
 
 def card_bg():
-    bg = Image.new("RGB", (W, H), (28, 15, 9))
+    base, warm_rgb = TEXT.get("bg", ((28, 15, 9), (78, 46, 29)))
+    bg = Image.new("RGB", (W, H), base)
     glow = Image.new("L", (W, H), 0)
     gd = ImageDraw.Draw(glow)
     gd.ellipse([W * 0.12, H * 0.05, W * 0.88, H * 1.0], fill=255)
     glow = glow.filter(ImageFilter.GaussianBlur(160))
-    warm = Image.new("RGB", (W, H), (78, 46, 29))
+    warm = Image.new("RGB", (W, H), warm_rgb)
     return Image.composite(warm, bg, glow).convert("RGBA")
 
 def chips(d, y, roles, center=True):
     items = []
     for r in roles:
         name, col = ROLE[r]
-        if r in ("B1", "K1"):
-            name = "BOYS" if r == "B1" else "BULLIES"
+        g = TEXT.get("group", {}).get(r)
+        if g:
+            name, col = (g, col) if isinstance(g, str) else g
         items.append((name, col))
     f = av(17, 0)
     widths = [sum(f.getlength(c) for c in n) + 1.6 * (len(n) - 1) + 34 for n, _ in items]
@@ -293,11 +310,11 @@ def chips(d, y, roles, center=True):
 def scene_card(sc, length):
     img = card_bg()
     d = ImageDraw.Draw(img)
-    top = "BONUS" if sc["n"] == "B" else f"SAHNA {sc['n']} / 4"
+    top = "BONUS" if sc["n"] == "B" else f"SAHNA {sc['n']} / {len(SCENES)}"
     spaced(d, (W / 2, 190), top, av(18, 2), (240, 205, 136), 4, anchor_center=True)
     d.text((W / 2, 228), sc["title"], font=at(100, 3), fill=(248, 238, 224), anchor="ma")
     d.text((W / 2, 352), sc["en"], font=ImageFont.truetype(GI, 38), fill=(224, 184, 120), anchor="ma")
-    fe = feather(210, -12)
+    fe = icon(210, -12)
     img.alpha_composite(fe, (int(W / 2 - fe.width / 2), 372))
     chips(d, 516, sc["roles"])
     mm, ss = divmod(int(round(length)), 60)
@@ -307,14 +324,14 @@ def scene_card(sc, length):
 def intro_card():
     img = card_bg()
     d = ImageDraw.Draw(img)
-    fe = feather(230, -14)
+    fe = icon(230, -14)
     img.alpha_composite(fe, (int(W / 2 - fe.width / 2), 40))
-    d.text((W / 2, 168), "Forrest Gump", font=at(92, 3), fill=(248, 238, 224), anchor="ma")
+    d.text((W / 2, 168), TEXT["title"], font=at(92, 3), fill=(248, 238, 224), anchor="ma")
     spaced(d, (W / 2, 286), "AIFU EDITION", av(22, 2), (240, 205, 136), 7, anchor_center=True)
     d.text((W / 2, 344), "Asl ovoz · mashq versiyasi", font=av(32, 5), fill=(240, 232, 222), anchor="ma")
     d.text((W / 2, 392), "Pastdagi matn: bizning gaplar. Rangi: kim gapiradi.", font=av(24, 7), fill=(200, 186, 174), anchor="ma")
-    chips(d, 452, ["F", "Y", "J", "D"])
-    chips(d, 502, ["B1", "K1", "U"])
+    for k, row in enumerate(TEXT["chips"]):
+        chips(d, 452 + 50 * k, row)
     d.text((W / 2, 580), "«ekranda»: lab koʻrinadi   ·   «ovoz ortda»: lab koʻrinmaydi", font=av(21, 5), fill=(171, 156, 145), anchor="ma")
     return img.convert("RGB")
 
@@ -322,7 +339,7 @@ def outro_card():
     img = card_bg()
     d = ImageDraw.Draw(img)
     d.text((W / 2, 160), "Navbat sizda!", font=at(88, 3), fill=(248, 238, 224), anchor="ma")
-    fe = feather(210, -12)
+    fe = icon(210, -12)
     img.alpha_composite(fe, (int(W / 2 - fe.width / 2), 262))
     d.text((W / 2, 418), "Har kim oʻz gaplarini saytda, videoga qarab yozadi.", font=av(27, 5), fill=(240, 232, 222), anchor="ma")
     d.text((W / 2, 460), "Tasdiqlangan ovozlar asl ovoz oʻrniga qoʻyiladi.", font=av(27, 5), fill=(240, 232, 222), anchor="ma")
@@ -351,14 +368,32 @@ def render_card(img, name, dur):
          "-map", "[v]", "-map", "1:a", *ENC_V, *ENC_A, out])
     return out
 
+def seg_video(sc, i, tail):
+    """Filters for segment i's picture, ending in [v{i}]. sc["freeze"] lists (src_from, src_to) spans to cover with
+    the frame just before them, e.g. a title card cut into a clip; the sound keeps playing."""
+    a, b = sc["segs"][i]
+    dec = "decimate=cycle=5," if sc.get("decimate") else ""
+    head = f"[0:v]trim=start={a}:end={b},setpts=PTS-STARTPTS,{dec}fps={FPS},{tail}"
+    spans = [(f, t) for f, t in sc.get("freeze", []) if a <= f < b]
+    if not spans:
+        return [f"{head}[v{i}]"]
+    rate = 24000 / 1001
+    out, cur = [f"{head}[fz{i}_0]"], f"fz{i}_0"
+    for k, (f, t) in enumerate(spans):
+        first = max(1, math.floor((f - a) * rate) - 1)       # one frame of margin on each side
+        last = math.ceil((min(t, b) - a) * rate) + 1
+        nxt = f"v{i}" if k == len(spans) - 1 else f"fz{i}_{k + 1}"
+        out.append(f"[{cur}]split[fa{i}_{k}][fb{i}_{k}];"
+                   f"[fa{i}_{k}][fb{i}_{k}]freezeframes=first={first}:last={last}:replace={first - 1}[{nxt}]")
+        cur = nxt
+    return out
+
 def scene_filters(sc, length):
-    src_v = []
     xf = sc.get("xfade", [0.0] * len(sc["segs"]))
     vf_tail = f"crop={sc['crop']},scale=1280:{PIC_H}:flags=lanczos,setsar=1"
     parts = []
     for i, (a, b) in enumerate(sc["segs"]):
-        dec = "decimate=cycle=5," if sc.get("decimate") else ""
-        parts.append(f"[0:v]trim=start={a}:end={b},setpts=PTS-STARTPTS,{dec}fps={FPS},{vf_tail}[v{i}]")
+        parts += seg_video(sc, i, vf_tail)
         parts.append(f"[0:a]atrim=start={a}:end={b},asetpts=PTS-STARTPTS,aresample=48000[a{i}]")
     # join segments
     starts, _ = seg_layout(sc)

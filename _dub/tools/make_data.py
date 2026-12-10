@@ -1,38 +1,81 @@
-"""Write dub/data.js (script, cast, line timings) for maqsudjon.com/dub from scenes.json.
+"""Write the page data for maqsudjon.com/dub (script, cast, line timings) from scenes.json.
 
-Usage: python3 -I make_data.py <scenes.json> <out data.js>
-scenes.json comes from web_export.py; times are seconds in the scene videos S1..S4.
-Change CAST here to move lines between people; recorded takes stay attached to their line ids.
+Usage: python3 -I make_data.py <project> <scenes.json> <out.js>
+  gump  -> dub/data.js        (scenes.json from web_export.py, videos S1..S4)
+  robot -> dub/data-robot.js  (scenes.json from DUB_PROJECT=robot web_export.py, videos R1..R3)
+Times are seconds in the scene videos. Change a project's CAST here to move lines between people;
+recorded takes stay attached to their line ids. Takes of a project with a "prefix" are stored as prefix + id
+(robot "1.01" is "R1.01" in the API), so line ids of the two projects never meet.
 """
 import json, sys
 
 API = "https://aifu-dub.maqsudjon-polatov.workers.dev"
-VERSION = 1
+MAQSUDJON, MUBINA, JASMINA, JAVOHIR = "#8ab8ff", "#62d3a6", "#ff8ab8", "#f2b862"
 
-ROLES = {
-    "F": "Forrest", "Y": "Young Forrest", "J": "Jenny", "D": "Bus driver",
-    "B1": "Boy 1", "B2": "Boy 2", "B3": "Boy 3",
-    "K1": "Bully 1", "K2": "Bully 2", "K3": "Bully 3", "U": "Bubba",
+PROJECTS = {
+    "gump": dict(
+        version=1, option=1, kind="film", title="Forrest Gump", edition="AIFU Edition", icon="feather.svg", prefix="",
+        roles={
+            "F": "Forrest", "Y": "Young Forrest", "J": "Jenny", "D": "Bus driver",
+            "B1": "Boy 1", "B2": "Boy 2", "B3": "Boy 3",
+            "K1": "Bully 1", "K2": "Bully 2", "K3": "Bully 3", "U": "Bubba",
+        },
+        cast=[
+            {"name": "Maqsudjon", "color": MAQSUDJON, "roles": ["F"], "about": "Forrest: hikoyachi (katta Forrest)"},
+            {"name": "Mubina", "color": MUBINA, "roles": ["Y"], "about": "Yosh Forrest"},
+            {"name": "Jasmina", "color": JASMINA, "roles": ["J", "D"], "about": "Jenny + avtobus haydovchisi"},
+            {"name": "Javohir", "color": JAVOHIR, "roles": ["U", "B1", "B2", "B3", "K1", "K2", "K3"],
+             "about": "Bubba + yomon bolalar"},
+        ],
+        about="Forrest AIFUga o‘qishga kiradi: ingliz tili, do‘stlik va qochib qutulish haqida.",
+        tips=[],
+        final=[
+            "Mashq videosidagi kartochkalar (“1/4 Skameyka”, “Bonus: Bubba”) va rangli yozuvlar faqat mashq uchun edi. Yakuniy videoda ular bo‘lmaydi.",
+            "To‘rt sahna bitta film bo‘lib ketadi: orada silliq o‘tish, filmning musiqasi va shovqinlari qoladi, gapirgan ovozlar faqat bizniki.",
+            "Bubba qismi skameykadagi hikoyaning davomi bo‘lib, alohida “bonus” yozuvisiz keladi.",
+            "Boshida qisqa nom, oxirida titrlar (rollar va ismlarimiz).",
+            "1080p, ikki xil: subtitrsiz va inglizcha subtitr bilan.",
+        ],
+    ),
+    "robot": dict(
+        version=1, option=2, kind="multfilm", title="The Wild Robot", edition="AIFU Edition", icon="leaf.svg", prefix="R",
+        roles={
+            "R": "Roz", "P": "Pinktail", "F": "Fink", "B": "Brightbill",
+            "K1": "Possum kid 1", "K2": "Possum kid 2",
+            "W1": "Weasel 1", "W2": "Weasel 2", "W3": "Weasel 3",
+            "V": "Beaver", "S": "Squirrel", "A1": "Animal 1", "A2": "Animal 2",
+        },
+        cast=[
+            {"name": "Maqsudjon", "color": MAQSUDJON, "roles": ["F", "K2", "W2", "A2"],
+             "about": "Fink (tulki) + possum bolasi va o‘rmon hayvonlari"},
+            {"name": "Mubina", "color": MUBINA, "roles": ["P", "W3"], "about": "Pinktail (ona possum) + bitta o‘rmon hayvoni"},
+            {"name": "Jasmina", "color": JASMINA, "roles": ["R"], "about": "Roz: robot ustoz (bosh rol)"},
+            {"name": "Javohir", "color": JAVOHIR, "roles": ["B", "K1", "W1", "V", "S", "A1"],
+             "about": "Brightbill (g‘ozcha) + possum bolasi va o‘rmon hayvonlari"},
+        ],
+        about="Roz orolga ingliz tili o‘qituvchisi bo‘lib keladi: hayvonlar undan qochadi, possum bolalari “kasal” bo‘lib oladi, birinchi o‘quvchisiga ism qo‘yiladi.",
+        tips=["Rozning og‘zi yo‘q: uning hamma gaplari “ovoz ortda”. Robotdek tekis, aniq va sal sekin gapiring."],
+        final=[
+            "Mashq videosidagi kartochkalar (“1/3 Til to‘sig‘i”) va rangli yozuvlar faqat mashq uchun edi. Yakuniy videoda ular bo‘lmaydi.",
+            "Uch sahna bitta multfilm bo‘lib ketadi: orada silliq o‘tish, multfilmning musiqasi va shovqinlari qoladi, gapirgan ovozlar faqat bizniki.",
+            "Boshida qisqa nom, oxirida titrlar (rollar va ismlarimiz).",
+            "1080p, ikki xil: subtitrsiz va inglizcha subtitr bilan.",
+        ],
+    ),
 }
 
-CAST = [
-    {"name": "Maqsudjon", "color": "#8ab8ff", "roles": ["F"],
-     "about": "Forrest: hikoyachi (katta Forrest)"},
-    {"name": "Mubina", "color": "#62d3a6", "roles": ["Y"],
-     "about": "Yosh Forrest"},
-    {"name": "Jasmina", "color": "#ff8ab8", "roles": ["J", "D"],
-     "about": "Jenny + avtobus haydovchisi"},
-    {"name": "Javohir", "color": "#f2b862", "roles": ["U", "B1", "B2", "B3", "K1", "K2", "K3"],
-     "about": "Bubba + yomon bolalar"},
-]
-
-src = json.load(open(sys.argv[1], encoding="utf-8"))
-owner = {r: c["name"] for c in CAST for r in c["roles"]}
+pid, src_path, out_path = sys.argv[1], sys.argv[2], sys.argv[3]
+P = PROJECTS[pid]
+src = json.load(open(src_path, encoding="utf-8"))
+owner = {r: c["name"] for c in P["cast"] for r in c["roles"]}
 for sc in src["scenes"]:
     for ln in sc["lines"]:
         assert ln["role"] in owner, ln
-data = {"version": VERSION, "api": API, "roles": ROLES, "cast": CAST, "scenes": src["scenes"]}
-with open(sys.argv[2], "w", encoding="utf-8") as f:
+        assert ln["role"] in P["roles"], ln
+data = dict(id=pid, api=API, **P, scenes=src["scenes"])
+with open(out_path, "w", encoding="utf-8") as f:
     f.write("/* generated by _dub/tools/make_data.py, do not edit by hand */\n")
-    f.write("window.DUB = " + json.dumps(data, ensure_ascii=False, separators=(",", ":")) + ";\n")
-print("lines:", sum(len(s["lines"]) for s in src["scenes"]))
+    f.write("window.DUB_PROJECTS = window.DUB_PROJECTS || {};\n")
+    f.write(f"window.DUB_PROJECTS.{pid} = " + json.dumps(data, ensure_ascii=False, separators=(",", ":")) + ";\n")
+print(pid, "lines:", sum(len(s["lines"]) for s in src["scenes"]),
+      {c["name"]: sum(1 for s in src["scenes"] for l in s["lines"] if owner[l["role"]] == c["name"]) for c in P["cast"]})
