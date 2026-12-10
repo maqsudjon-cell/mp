@@ -48,6 +48,18 @@ YouTube sources and in/out points (seconds), all letterboxed 2.35:1:
 S1 `vdtqSaJO-iM` 0.5–46.0; S2 `rwkj2h0glnM` 9.5–148.5 (30 fps with duplicate frames, `decimate=cycle=5`);
 S3 `bSMxl1V8FSg` 0–105.0; S4 `H1nA1wanH2s` 21.0–34.9 + 38.75–52.3 + 77.4–117.2 (0.6 s dissolve before the last part).
 
+## Rehearsal video (local only, not in git)
+
+Original audio with our lines as subtitles, title cards per scene, 6:20. The owner shares the 480p phone copy with the group.
+`python3 -I _dub/tools/build.py <clips_dir> <work_dir> <out.mp4>` (needs Pillow). `<work_dir>` caches every piece as `.mkv`:
+delete one piece (e.g. `card_outro.mkv`) to re-render only that piece. Phone copy: two-pass x264 `-b:v 520k`, `scale=854:480`, AAC 96k, `+faststart`.
+
+## Status
+
+- 2026-12-11: studio live; the owner kept the cast above and sent the group the link and code. The rehearsal video's last card now
+  points to maqsudjon.com/dub (it used to say "send files on Telegram").
+- Next: wait for approved takes, then the final mix below.
+
 ## Final video plan
 
 One continuous film: no rehearsal cards or labels, smooth transitions between scenes, the film's music and effects

@@ -324,9 +324,9 @@ def outro_card():
     d.text((W / 2, 160), "Navbat sizda!", font=at(88, 3), fill=(248, 238, 224), anchor="ma")
     fe = feather(210, -12)
     img.alpha_composite(fe, (int(W / 2 - fe.width / 2), 262))
-    d.text((W / 2, 418), "Har kim oʻz gaplarini alohida yozib, Telegramda fayl qilib yuboradi.", font=av(27, 5), fill=(240, 232, 222), anchor="ma")
-    d.text((W / 2, 460), "Keyin asl ovoz oʻrniga sizning ovozlaringiz qoʻyiladi.", font=av(27, 5), fill=(240, 232, 222), anchor="ma")
-    d.text((W / 2, 534), "Ssenariy va «Yozish rejimi»: sahifada", font=av(22, 7), fill=(200, 186, 174), anchor="ma")
+    d.text((W / 2, 418), "Har kim oʻz gaplarini saytda, videoga qarab yozadi.", font=av(27, 5), fill=(240, 232, 222), anchor="ma")
+    d.text((W / 2, 460), "Tasdiqlangan ovozlar asl ovoz oʻrniga qoʻyiladi.", font=av(27, 5), fill=(240, 232, 222), anchor="ma")
+    d.text((W / 2, 528), "maqsudjon.com/dub", font=av(34, 2), fill=(240, 205, 136), anchor="ma")
     return img.convert("RGB")
 
 # ---------------------------------------------------------------- ffmpeg
