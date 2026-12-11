@@ -1,6 +1,8 @@
-/* Dubbing studio for the AIFU speaking project (maqsudjon.com/dub). Two options the group chooses from:
-   1. Forrest Gump (film), 2. The Wild Robot (multfilm). Data: data.js, data-robot.js (window.DUB_PROJECTS),
-   picked by ?p= or the last choice. API: _dub/worker (Cloudflare). No build step. */
+/* Dubbing studio for the AIFU speaking project (maqsudjon.com/dub). Three options the group chooses from:
+   1. Forrest Gump (film), 2. The Wild Robot (multfilm), 3. Kung Fu Panda (multfilm, five people).
+   Data: data.js, data-robot.js, data-panda.js (window.DUB_PROJECTS), picked by ?p= or the last choice.
+   The chosen name is kept across options; an option without that person shows where they have lines.
+   API: _dub/worker (Cloudflare). No build step. */
 (() => {
   "use strict";
   const LS = {
@@ -46,8 +48,9 @@
   const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
 
   /* ---------------------------------------------------------------- state */
+  const STORED = LS.get("dub.person"); // may be someone with no role in this option (Omina in options 1 and 2)
   const st = {
-    person: CAST_BY[LS.get("dub.person")] ? LS.get("dub.person") : null,
+    person: CAST_BY[STORED] ? STORED : null,
     key: LS.get("dub.key") || "",
     tab: ["mine", "scenes", "script"].includes(LS.get("dub.tab")) ? LS.get("dub.tab") : "mine",
     takes: [], latest: {}, loaded: false,
@@ -178,6 +181,15 @@
     </ul></div></details>`;
   }
 
+  const COUNT = ["", "Bir", "Ikki", "Uch", "To‘rt", "Besh"];
+  function absentHTML() {
+    if (!STORED || CAST_BY[STORED]) return "";
+    const has = ORDER.filter((id) => ALL[id].cast.some((c) => c.name === STORED));
+    if (!has.length) return "";
+    return `<div class="banner note"><span>${esc(STORED)}, bu variantda sizga hali rol yo‘q. Sizning gaplaringiz: ${has.map((id) =>
+      `<button type="button" class="linkish" data-act="proj" data-arg="${esc(id)}">${esc(ALL[id].title)}</button>`).join(", ")}.</span></div>`;
+  }
+
   function homeHTML() {
     const total = LINES.length;
     const segs = D.cast.map((c) => `<i style="--c:${c.color};width:${(100 * doneCount(linesOf(c.name))) / total}%"></i>`).join("");
@@ -188,9 +200,10 @@
       <h1>${esc(D.title)}</h1>
       <p class="ed">${esc(D.edition)}</p>
       <p class="lead">${esc(D.about)}</p>
-      <p class="lead small">Dublyaj studiyasi: har kim o‘z gaplarini shu yerda, videoga qarab yozadi.${ORDER.length > 1 ? " Ikki variant bor: ikkalasini ko‘rib, guruh bilan bittasini tanlaymiz." : ""}</p>
+      <p class="lead small">Dublyaj studiyasi: har kim o‘z gaplarini shu yerda, videoga qarab yozadi.${ORDER.length > 1 ? ` ${COUNT[ORDER.length] || ORDER.length} variant bor: ${ORDER.length === 2 ? "ikkalasini" : "hammasini"} ko‘rib, guruh bilan bittasini tanlaymiz.` : ""}</p>
       ${st.loaded ? progHTML(doneCount(LINES), total, segs) : ""}
     </section>
+    ${absentHTML()}
     <h2 class="h">Siz kimsiz?</h2>
     <div class="people">${D.cast.map((c) => {
       const ls = linesOf(c.name);

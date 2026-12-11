@@ -1,10 +1,14 @@
 # maqsudjon.com/dub: hand-off notes
 
-The dubbing studio for the AIFU speaking assignment. Two options; the group picks one:
+The dubbing studio for the AIFU speaking assignment. Three options; the group picks one:
 
 1. "Forrest Gump: AIFU Edition" (film): original English parody script, 52 lines, 4 scenes.
 2. "The Wild Robot: AIFU Edition" (multfilm): original English parody script, 71 lines, 3 scenes. Roz is a robot English
    teacher on the island, the possum kids fake being sick to skip a test, Fink helps her name her first student.
+3. "Kung Fu Panda: AIFU Edition" (multfilm, five people: Omina joined): original English parody script, 96 lines,
+   4 scenes. Po wants English, not noodles; Oogway (the rector) names him the Dragon Warrior; the Five tell the legend of
+   Tai Lung, the star student who wanted the answer key; at dinner Shifu brings the news; the answer key is blank.
+   All the words are ours, only the timing follows the film's lip movements.
 
 The group records the script over film clips in the browser, then the final dub is mixed from the approved takes.
 Folders starting with `_` are not published by GitHub Pages, so this folder is repo-only.
@@ -13,15 +17,17 @@ Folders starting with `_` are not published by GitHub Pages, so this folder is r
 
 | Part | Where | Notes |
 |---|---|---|
-| Page | `dub/` (static, served at https://maqsudjon.com/dub/) | Vanilla JS. `noindex`, not in the sitemap. `data.js` (Gump) and `data-robot.js` (robot) are generated, do not edit by hand. A switch at the top picks the option; `?p=gump` / `?p=robot` links straight to one, the last choice is kept in localStorage `dub.project`. |
-| API | `_dub/worker/` → Cloudflare Worker `aifu-dub`, https://aifu-dub.maqsudjon-polatov.workers.dev | Free plan. KV `MEDIA` (id `d03a8798196d4872b09d938846b383e6`): `video/S1..S4` (Gump) and `video/R1..R3` (robot) scene videos, `take/<id>` WAV takes. D1 `aifu-dub`: table `takes` (see `schema.sql`). Robot takes are stored with an `R` before the line id (`R1.01`), so the two scripts never share a line. |
+| Page | `dub/` (static, served at https://maqsudjon.com/dub/) | Vanilla JS. `noindex`, not in the sitemap. `data.js` (Gump), `data-robot.js` (robot) and `data-panda.js` (panda) are generated, do not edit by hand. A switch at the top picks the option; `?p=gump` / `?p=robot` / `?p=panda` links straight to one, the last choice is kept in localStorage `dub.project`. The chosen name (`dub.person`) is kept across options: in an option without that person (Omina in 1 and 2) the page says which options have her lines. |
+| API | `_dub/worker/` → Cloudflare Worker `aifu-dub`, https://aifu-dub.maqsudjon-polatov.workers.dev | Free plan. KV `MEDIA` (id `d03a8798196d4872b09d938846b383e6`): `video/S1..S4` (Gump), `video/R1..R3` (robot) and `video/P1..P4` (panda) scene videos, `take/<id>` WAV takes. D1 `aifu-dub`: table `takes` (see `schema.sql`). Robot takes are stored with an `R` before the line id (`R1.01`), panda takes with a `P` (`P1.01`), so the scripts never share a line. |
 | Group code | Worker secret `DUB_CODE` | Every route but `/api/health` needs it in `X-Dub-Key`. The owner has it. Change: `npx wrangler secret put DUB_CODE`. |
-| Tools | `_dub/tools/` | `build.py`: the rehearsal-video builder, with the Gump script v2 and line timings (`SCENES`). `robot.py`: the robot script, roles and card texts; every tool runs on it with `DUB_PROJECT=robot`. `web_export.py`: clean scene videos + `scenes.json`. `make_data.py <project>`: writes the page data and holds each option's `cast` (who says which role). `transcribe.py`: faster-whisper word timings. |
+| Tools | `_dub/tools/` | `build.py`: the rehearsal-video builder, with the Gump script v2 and line timings (`SCENES`). `robot.py` / `panda.py`: the robot and panda scripts, roles and card texts; every tool runs on them with `DUB_PROJECT=robot` / `DUB_PROJECT=panda`. `web_export.py`: clean scene videos + `scenes.json`. `make_data.py <project>`: writes the page data and holds each option's `cast` (who says which role). `transcribe.py`: faster-whisper word timings. |
 
 Cast (in `make_data.py`), Gump: Maqsudjon = Forrest (narrator); Mubina = Young Forrest; Jasmina = Jenny + bus driver;
 Javohir = Bubba + bus boys + bullies. Robot: Jasmina = Roz (21 lines); Mubina = Pinktail + weasel 3 (15);
 Maqsudjon = Fink + possum kid 2, weasel 2, animal 2 (18); Javohir = Brightbill + possum kid 1, weasel 1, beaver, squirrel,
-animal 1 (17). The colours in `robot.py` `ROLE` follow the same people. Moving a role only needs `make_data.py` → the page
+animal 1 (17). Panda (5 people): Maqsudjon = Po (31 lines); Javohir = Shifu + Tai Lung (18); Jasmina = Tigress (14);
+Mubina = Viper + Mantis + Crane (15); Omina = Oogway + Mr. Ping + Monkey (18). Omina's colour is `#c7a4ff`.
+The colours in `robot.py` / `panda.py` `ROLE` follow the same people. Moving a role only needs `make_data.py` → the page
 data; takes stay attached to line ids.
 
 ## Deploy
@@ -31,8 +37,9 @@ data; takes stay attached to line ids.
 - Worker: `cd _dub/worker && npx wrangler deploy` (account id is in `wrangler.toml`).
 - Scene videos (only if the edit changes): `[DUB_PROJECT=robot] python3 -I _dub/tools/web_export.py <clips_dir> <out_dir>`, then for each scene
   `npx wrangler kv key put video/S1 --namespace-id d03a8798196d4872b09d938846b383e6 --path S1.mp4 --metadata '{"size":<bytes>}' --remote`
-  (robot: `video/R1..R3`), bump that project's `version` in `make_data.py` (it is the browser cache key) and regenerate the data:
-  `python3 -I _dub/tools/make_data.py gump <out_dir>/scenes.json dub/data.js` or `... robot <out_dir>/scenes.json dub/data-robot.js`.
+  (robot: `video/R1..R3`, panda: `video/P1..P4`), bump that project's `version` in `make_data.py` (it is the browser cache key) and
+  regenerate the data: `python3 -I _dub/tools/make_data.py gump <out_dir>/scenes.json dub/data.js`, `... robot ... dub/data-robot.js`
+  or `... panda ... dub/data-panda.js`.
 
 ## How a take is stored
 
@@ -63,10 +70,18 @@ R3 `ZWL5uCJSgWA` 0–68.85, with the film's title card (64.06–65.61) covered b
 and the "in theaters" card after 68.9 left out. Checked, not used: `MUUhZoaU080` (swim lesson, 30 fps), `itG_qwvWP3A`
 (same scene with a TV watermark), `-AZcmx7bGmw` ("I could use a boost").
 
+Panda, in `clips/panda/` (file names are the YouTube ids; 1080p AV1, picture cropped `1900:808:10:136`, which also drops the
+Movieclips logo in the bottom bar), official clips from Movieclips and Rotten Tomatoes Family (Fandango):
+P1 `-AU9Qov6-JI` (fireworks chair) 0–56.56 + 62.73–130.34 + 136.76–152.11 + 164.50–176.20 (short dissolves);
+P2 `_7DVsN761n0` (the legend) 42.71–135.47 + 170.40–194.60 (end card from 194.9);
+P3 `0_1NU60qHWs` (dinner) 0–150.70 (end card from 151.1); P4 `rHvCQEr_ETk` (the secret) 3.67–38.66 + 120.41–166.00.
+Downloaded, not used: `STqJ_Up4iFg` (the dream, Po's narration only). The file `-AU9Qov6-JI.mp4` starts with a dash:
+use `./-AU9Qov6-JI.mp4` on the command line.
+
 ## Rehearsal video (local only, not in git)
 
 Original audio with our lines as subtitles, title cards per scene: Gump 6:20 (`forrest-gump-aifu-mashq*.mp4`), robot 6:16
-(`the-wild-robot-aifu-mashq*.mp4`, at the repo root, git-ignored locally). The owner shares the 480p phone copies with the group.
+(`the-wild-robot-aifu-mashq*.mp4`), panda 8:41 (`kung-fu-panda-aifu-mashq*.mp4`); at the repo root, git-ignored locally. The owner shares the 480p phone copies with the group.
 `[DUB_PROJECT=robot] python3 -I _dub/tools/build.py <clips_dir> <work_dir> <out.mp4>` (needs Pillow). `<work_dir>` caches every
 piece as `.mkv`: delete one piece (e.g. `card_outro.mkv`) to re-render only that piece; use a separate `<work_dir>` per project.
 Phone copy: two-pass x264 `-b:v 520k`, `scale=854:480`, AAC 96k, `+faststart`.
@@ -77,6 +92,8 @@ Phone copy: two-pass x264 `-b:v 520k`, `scale=854:480`, AAC 96k, `+faststart`.
   points to maqsudjon.com/dub (it used to say "send files on Telegram").
 - 2026-12-11: option 2, The Wild Robot, added next to Gump (script, rehearsal video, scene videos, switch on the page).
   The group is choosing between the two; the cast above is a proposal they can swap.
+- 2026-12-11: option 3, Kung Fu Panda, added for five people (Omina joined the group: 2 boys, 3 girls). Omina has no role in
+  options 1 and 2 yet; ask the owner before giving her lines there.
 - Next: the group picks one option; wait for approved takes, then the final mix below.
 
 ## Final video plan

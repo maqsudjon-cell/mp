@@ -217,8 +217,8 @@ details li { margin: 6px 0; }
   border-radius: 999px; max-width: calc(100% - 32px); text-align: center; font-size: 15px; }
 .toast.on { opacity: 1; transform: translate(-50%, 0); }
 
-/* project switch: 1-variant / 2-variant */
-.proj { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0 0 8px; }
+/* project switch: one button per option */
+.proj { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 8px; margin: 0 0 8px; }
 .proj button { display: flex; align-items: center; gap: 10px; min-width: 0; text-align: left; padding: 10px 12px; cursor: pointer;
   border-radius: 14px; border: 1px solid var(--line); background: var(--panel); color: var(--muted); }
 .proj button img { width: 26px; height: 26px; flex: none; opacity: .6; }
@@ -228,7 +228,11 @@ details li { margin: 6px 0; }
 .proj button.on { border-color: var(--gold); background: linear-gradient(180deg, var(--panel2), var(--panel)); color: var(--gold); }
 .proj button.on img { opacity: 1; }
 .proj button:active { transform: scale(.99); }
-@media (max-width: 420px) { .proj button { padding: 9px 11px; } .proj button img { display: none; } }
+@media (max-width: 560px) { .proj { gap: 6px; } .proj button { padding: 9px 10px; gap: 8px; } .proj button img { display: none; }
+  .proj button b { white-space: normal; font-size: 14px; line-height: 1.2; } }
+.banner.note { margin: 0 0 4px; border-style: solid; border-color: var(--line); background: var(--panel); }
+.linkish { font: inherit; font-weight: 700; color: var(--gold); background: none; border: 0; padding: 0; cursor: pointer;
+  text-decoration: underline; text-underline-offset: 3px; }
 .lead.small { font-size: 14px; }
 
 /* 2-variant, The Wild Robot: forest tint */
@@ -236,3 +240,9 @@ details li { margin: 6px 0; }
 [data-proj="robot"] .top { background: rgba(10, 14, 12, .88); }
 [data-proj="robot"] .tabs { background: rgba(10, 14, 12, .92); }
 [data-proj="robot"] .hero img { filter: drop-shadow(0 6px 18px rgba(112, 232, 214, .22)); }
+
+/* 3-variant, Kung Fu Panda: warm red and gold */
+[data-proj="panda"] { --bg: #100a09; --panel: #18100e; --panel2: #201513; --line: #3a2622; }
+[data-proj="panda"] .top { background: rgba(16, 10, 9, .88); }
+[data-proj="panda"] .tabs { background: rgba(16, 10, 9, .92); }
+[data-proj="panda"] .hero img { filter: drop-shadow(0 6px 18px rgba(255, 150, 110, .22)); }
