@@ -3,14 +3,15 @@
 Usage: python3 -I make_data.py <project> <scenes.json> <out.js>
   gump  -> dub/data.js        (scenes.json from web_export.py, videos S1..S4)
   robot -> dub/data-robot.js  (scenes.json from DUB_PROJECT=robot web_export.py, videos R1..R3)
+  panda -> dub/data-panda.js  (scenes.json from DUB_PROJECT=panda web_export.py, videos P1..P4)
 Times are seconds in the scene videos. Change a project's CAST here to move lines between people;
 recorded takes stay attached to their line ids. Takes of a project with a "prefix" are stored as prefix + id
-(robot "1.01" is "R1.01" in the API), so line ids of the two projects never meet.
+(robot "1.01" is "R1.01", panda "1.01" is "P1.01" in the API), so line ids of the projects never meet.
 """
 import json, sys
 
 API = "https://aifu-dub.maqsudjon-polatov.workers.dev"
-MAQSUDJON, MUBINA, JASMINA, JAVOHIR = "#8ab8ff", "#62d3a6", "#ff8ab8", "#f2b862"
+MAQSUDJON, MUBINA, JASMINA, JAVOHIR, OMINA = "#8ab8ff", "#62d3a6", "#ff8ab8", "#f2b862", "#c7a4ff"
 
 PROJECTS = {
     "gump": dict(
@@ -58,6 +59,32 @@ PROJECTS = {
         final=[
             "Mashq videosidagi kartochkalar (“1/3 Til to‘sig‘i”) va rangli yozuvlar faqat mashq uchun edi. Yakuniy videoda ular bo‘lmaydi.",
             "Uch sahna bitta multfilm bo‘lib ketadi: orada silliq o‘tish, multfilmning musiqasi va shovqinlari qoladi, gapirgan ovozlar faqat bizniki.",
+            "Boshida qisqa nom, oxirida titrlar (rollar va ismlarimiz).",
+            "1080p, ikki xil: subtitrsiz va inglizcha subtitr bilan.",
+        ],
+    ),
+    "panda": dict(
+        version=1, option=3, kind="multfilm", title="Kung Fu Panda", edition="AIFU Edition", icon="peach.svg", prefix="P",
+        roles={
+            "P": "Po", "S": "Shifu", "L": "Tai Lung", "T": "Tigress", "V": "Viper", "MA": "Mantis", "C": "Crane",
+            "D": "Mr. Ping", "O": "Oogway", "MO": "Monkey",
+        },
+        cast=[
+            {"name": "Maqsudjon", "color": MAQSUDJON, "roles": ["P"], "about": "Po: panda (bosh rol)"},
+            {"name": "Mubina", "color": MUBINA, "roles": ["V", "MA", "C"], "about": "Viper (ilon) + Mantis va Crane"},
+            {"name": "Jasmina", "color": JASMINA, "roles": ["T"], "about": "Tigress (yo‘lbars): beshlikning boshlig‘i"},
+            {"name": "Javohir", "color": JAVOHIR, "roles": ["S", "L"], "about": "Shifu (qattiqqo‘l ustoz) + Tai Lung"},
+            {"name": "Omina", "color": OMINA, "roles": ["O", "D", "MO"],
+             "about": "Oogway (dono rektor) + Mr. Ping (Poning dadasi) va Monkey"},
+        ],
+        about="Po lag‘mon pishirishni emas, ingliz tilini orzu qiladi. Oogway uni “Dragon Warrior” qilib tanlaydi, Shifu esa rozi emas. Oxirida “javoblar kaliti” bo‘sh chiqadi: butun sir mashqda.",
+        tips=[
+            "Tai Lung afsonasini beshlik navbatma-navbat aytib beradi (Tigress, Monkey, Viper). Bu gaplar “ovoz ortda”: shoshilmay, ertak aytgandek gapiring.",
+            "Poning qichqiriqlari (“Aaah!”, “Nope!”) ham rol: ularni baland va quvnoq yozing.",
+        ],
+        final=[
+            "Mashq videosidagi kartochkalar (“1/4 Tanlov”) va rangli yozuvlar faqat mashq uchun edi. Yakuniy videoda ular bo‘lmaydi.",
+            "To‘rt sahna bitta multfilm bo‘lib ketadi: orada silliq o‘tish, multfilmning musiqasi va shovqinlari qoladi, gapirgan ovozlar faqat bizniki.",
             "Boshida qisqa nom, oxirida titrlar (rollar va ismlarimiz).",
             "1080p, ikki xil: subtitrsiz va inglizcha subtitr bilan.",
         ],

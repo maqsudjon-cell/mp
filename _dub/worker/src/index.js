@@ -1,10 +1,11 @@
-// aifu-dub: the small API behind maqsudjon.com/dub (AIFU Edition dubbing studio, two options:
-// 1. Forrest Gump, lines 1.01..B.09, videos S1..S4; 2. The Wild Robot, lines R1.01..R3.15, videos R1..R3).
-// KV "MEDIA": scene videos (video/S1..S4, video/R1..R3) and recorded takes (take/<id>, WAV).
+// aifu-dub: the small API behind maqsudjon.com/dub (AIFU Edition dubbing studio, three options:
+// 1. Forrest Gump, lines 1.01..B.09, videos S1..S4; 2. The Wild Robot, lines R1.01..R3.15, videos R1..R3;
+// 3. Kung Fu Panda, lines P1.01..P4.12, videos P1..P4).
+// KV "MEDIA": scene videos (video/S1..S4, video/R1..R3, video/P1..P4) and recorded takes (take/<id>, WAV).
 // D1 "DB": one row per approved take. The newest "ok" take of a line is the one used in the final mix.
 // Every route except /api/health needs the group code in the X-Dub-Key header (secret DUB_CODE).
 
-const LINE_RE = /^(?:R?[1-6]|B)\.\d{2}$/;
+const LINE_RE = /^(?:[RP]?[1-6]|B)\.\d{2}$/;
 const NAME_RE = /^[A-Za-zÀ-ɏʻ‘’' -]{2,24}$/;
 const ID_RE = /^[a-z0-9-]{8,40}$/;
 const MAX_TAKE = 12 * 1024 * 1024;
@@ -133,7 +134,7 @@ export default {
         return json({ ok: r.meta.changes > 0 }, 200, h);
       }
 
-      m = p.match(/^\/api\/video\/(S[1-4]|R[1-6])$/);
+      m = p.match(/^\/api\/video\/(S[1-4]|[RP][1-6])$/);
       if (m && req.method === "GET") {
         const r = await env.MEDIA.getWithMetadata("video/" + m[1], { type: "stream" });
         if (!r || !r.value) return json({ error: "not found" }, 404, h);
