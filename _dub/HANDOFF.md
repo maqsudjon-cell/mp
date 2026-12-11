@@ -93,8 +93,9 @@ Phone copy: two-pass x264 `-b:v 520k`, `scale=854:480`, AAC 96k, `+faststart`.
 - 2026-12-11: option 2, The Wild Robot, added next to Gump (script, rehearsal video, scene videos, switch on the page).
   The group is choosing between the two; the cast above is a proposal they can swap.
 - 2026-12-11: option 3, Kung Fu Panda, added for five people (Omina joined the group: 2 boys, 3 girls). Omina has no role in
-  options 1 and 2 yet; ask the owner before giving her lines there.
-- Next: the group picks one option; wait for approved takes, then the final mix below.
+  options 1 and 2 yet. The owner's call: if the group picks Gump or Robot, give Omina lines in that option then (move roles
+  in `make_data.py`; ask the owner about lines someone already recorded). Nothing to do before the choice.
+- Next: the group picks one option (Gump or Robot: add Omina's lines first); wait for approved takes, then the final mix below.
 
 ## Final video plan
 
