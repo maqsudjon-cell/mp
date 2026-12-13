@@ -95,12 +95,40 @@ Phone copy: two-pass x264 `-b:v 520k`, `scale=854:480`, AAC 96k, `+faststart`.
 - 2026-12-11: option 3, Kung Fu Panda, added for five people (Omina joined the group: 2 boys, 3 girls). Omina has no role in
   options 1 and 2 yet. The owner's call: if the group picks Gump or Robot, give Omina lines in that option then (move roles
   in `make_data.py`; ask the owner about lines someone already recorded). Nothing to do before the choice.
-- Next: the group picks one option (Gump or Robot: add Omina's lines first); wait for approved takes, then the final mix below.
+- 2026-12-13: the group chose Gump and recorded all 52 lines with the four-person cast above (Omina has no Gump lines and is
+  not in the credits). Final film made with `final_mix.py` (see "Final film"); the owner has the files.
+- Next: only if the group asks for changes (a line re-recorded: pull it, delete `<work_dir>/_voices_tmp/<line>*` and rerun
+  from `voices`).
 
-## Final video plan
+## Final film (Gump)
 
-One continuous film: no rehearsal cards or labels, smooth transitions between scenes, the film's music and effects
-kept (dialogue removed with Demucs), only our voices. Short opening title, end credits. 1080p, with and without English subtitles.
+One continuous film: no rehearsal cards or labels, scenes joined by short dips to black, the film's music and effects
+kept with the original dialogue taken out, only our voices. Title over the first shot, end credits (voice cast, the
+footage credit, the film's run-scene score under them). 1080p, with and without English subtitles in the lower black bar.
+
+```bash
+python -I _dub/tools/final_mix.py all clips <takes_dir> <work_dir> . --model <models>/UVR-MDX-NET-Voc_FT.onnx
+```
+
+- `<takes_dir>`: `<line>.wav` (newest approved take per line, pulled as above) and `takes.json` (`{line: take row}`, needs `vt0`).
+- Needs Python with numpy, onnxruntime, faster-whisper (model `small.en`) and Pillow; `ffmpeg` and `rubberband` on PATH.
+- Model (not in git): `UVR-MDX-NET-Voc_FT.onnx` from the Ultimate Vocal Remover public models
+  (github.com/TRvlvr/model_repo, release `all-public-models`), 66,762,490 bytes,
+  sha256 `534b2070fcc7df514b13ef660dc8cbb328679c2374d04354a5c42bb14ecce111`. `separate.py` runs it with onnxruntime
+  (n_fft 7680, 3072 bins, 256 frames, half-overlapping chunks, sign-flip averaging); about 10 min for the four scenes.
+- Stages (each cached in `<work_dir>`; `final_mix.py <stage> ...` reruns one): `scenes` (1920x816 picture and original
+  audio, the studio's edit) → `separate` (two passes; whisper finds no words left in the music) → `voices` (denoise with a
+  profile from each take's own quiet part, de-ess, compress, tone matched between people, level matched to the original
+  line, each span started where the actor starts and fitted to the actor's length within 0.83–1.18 after trimming long
+  pauses; report in `<work_dir>/voices.json`) → `mix` (music ducked 3 dB under voices; each scene turned as a whole so
+  our voices sit at the same level everywhere, since the four clips come from uploads up to 10 dB apart) → `film`
+  (-16 LUFS, peaks limited; only a few loud effects in S3 are touched).
+- Output at the repo root, git-ignored locally: `forrest-gump-aifu-edition.mp4` and `...-subtitles.mp4` (6:07, 1080p,
+  about 225 MB each), `.srt`, `...-telefon.mp4` (960x540 with subtitles, 28.5 MiB, fits a 30 MB message).
+- Checks run on the 2026-12-13 cut: 54 of the 56 pieces start on the actor's start (as recorded they were off by 0.36 s,
+  median); two start 0.2 s and 0.4 s later so that no two voices overlap (0.03 s left in one place); no word cut; whisper
+  reads 87 % of the script words from the finished mix (music in); each scene's picture and sound sit within one frame
+  of the timeline.
 
 ## Local development
 

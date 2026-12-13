@@ -1,0 +1,852 @@
+"""The finished Forrest Gump: AIFU Edition film: the four scenes at 1080p as one film, the film's own music and
+effects with the original dialogue taken out, and the group's approved takes cleaned, levelled and lined up with the
+lips. Opening title over the first shot, end credits, and two copies: with and without English subtitles.
+
+Usage: python -I final_mix.py <stage> <clips_dir> <takes_dir> <work_dir> <out_dir> [--model <onnx>]
+Stages, each cached in <work_dir> (delete a file there to redo that piece); "all" runs them in this order:
+  scenes    1080p picture (1920x816) and original audio of every scene: the same edit as the studio's scene videos,
+            so the takes' times (vt0) hold
+  separate  the original dialogue taken out of each scene's audio (separate.py, needs --model)
+  voices    every take cleaned (denoise, de-ess, compress), matched in tone between people, set to the original
+            dialogue's level, cut into its spans, each span started where the actor's speech starts and fitted to
+            its length (rubberband); report: <work_dir>/voices.json
+  mix       music and effects, gently ducked under our voices, plus the voices: one stereo mix per scene
+  film      title, scenes, credits; <out_dir>/forrest-gump-aifu-edition{,-subtitles}.mp4, .srt, and a phone copy
+<takes_dir> holds <line id>.wav (the newest approved take of each line) and takes.json ({line id: take row of
+/api/takes}; vt0 = scene time of the take's first sample). Line texts and spans come from dub/data.js.
+"""
+import difflib, json, math, os, re, subprocess, sys
+
+import numpy as np
+from PIL import Image, ImageDraw, ImageFilter
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+STAGE, CLIPS, TAKES, WORK, OUT = sys.argv[1:6]
+MODEL = sys.argv[sys.argv.index("--model") + 1] if "--model" in sys.argv else None
+os.makedirs(WORK, exist_ok=True)
+os.makedirs(OUT, exist_ok=True)
+_argv = sys.argv
+sys.argv = ["build.py", CLIPS, os.path.join(WORK, "_build_tmp"), "/dev/null"]
+import build  # noqa: E402  (SCENES, seg_video, seg_layout, events, fonts, feather)
+sys.argv = _argv
+
+FPS = build.FPS
+PW, PH = 1920, 816            # picture, 2.35:1
+FW, FH = 1920, 1080           # frame
+BAR = (FH - PH) // 2          # black bar above and below the picture; subtitles go in the lower one
+SR = 48000
+NAME = "forrest-gump-aifu-edition"
+
+
+def run(cmd, **kw):
+    r = subprocess.run(cmd, capture_output=True, text=True, **kw)
+    if r.returncode:
+        print("FAILED:", " ".join(cmd)[:400]); print(r.stderr[-3000:]); sys.exit(1)
+    return r.stderr
+
+
+def load_data():
+    src = open(os.path.join(HERE, "..", "..", "dub", "data.js"), encoding="utf-8").read()
+    key = "DUB_PROJECTS.gump = "
+    data = json.loads(src[src.index(key) + len(key): src.rstrip().rindex(";")])
+    for sc, bsc in zip(data["scenes"], build.SCENES):       # same scenes, same order, same lengths
+        assert abs(sc["length"] - build.events(bsc)[1]) < 0.05, sc["key"]
+        sc["fin"], sc["fout"] = bsc["fin"], bsc["fout"]
+    return data
+
+
+def read_audio(path, ch=1, sr=SR):
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", path, "-f", "f32le", "-ac", str(ch), "-ar", str(sr), "-"],
+                         capture_output=True, check=True).stdout
+    x = np.frombuffer(raw, dtype="<f4").astype(np.float32)
+    return x if ch == 1 else x.reshape(-1, ch).T.copy()
+
+
+def write_audio(path, x, sr=SR):
+    x = np.atleast_2d(np.asarray(x, dtype=np.float32))
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "f32le", "-ar", str(sr), "-ac", str(x.shape[0]), "-i", "-",
+                    "-c:a", "pcm_f32le", path], input=np.ascontiguousarray(x.T).astype("<f4").tobytes(), check=True)
+
+
+def fit(x, n):
+    """Cut or zero-pad the last axis to n samples."""
+    if x.shape[-1] >= n:
+        return x[..., :n]
+    pad = [(0, 0)] * (x.ndim - 1) + [(0, n - x.shape[-1])]
+    return np.pad(x, pad)
+
+
+# ---------------------------------------------------------------- scenes, separate
+def scene_graph(sc, length):
+    """Same edit as web_export.graph (and so the same timeline as the takes' vt0), at 1920x816."""
+    xf = sc.get("xfade", [0.0] * len(sc["segs"]))
+    tail = f"crop={sc['crop']},scale={PW}:{PH}:flags=lanczos,setsar=1"
+    p = []
+    for i, (a, b) in enumerate(sc["segs"]):
+        p += build.seg_video(sc, i, tail)
+        p.append(f"[0:a]atrim=start={a}:end={b},asetpts=PTS-STARTPTS,aresample={SR}[a{i}]")
+    starts, _ = build.seg_layout(sc)
+    cv, ca = "v0", "a0"
+    for i in range(1, len(sc["segs"])):
+        if xf[i] > 0:
+            p.append(f"[{cv}][v{i}]xfade=transition=fade:duration={xf[i]}:offset={starts[i]:.3f}[vj{i}]")
+            p.append(f"[{ca}][a{i}]acrossfade=d={xf[i]}[aj{i}]")
+        else:
+            p.append(f"[{ca}]afade=t=out:st={starts[i]-0.15:.3f}:d=0.15[ao{i}]")
+            p.append(f"[a{i}]afade=t=in:st=0:d=0.15[ai{i}]")
+            p.append(f"[{cv}][ao{i}][v{i}][ai{i}]concat=n=2:v=1:a=1[vc{i}][aj{i}]")
+            p.append(f"[vc{i}]settb=1001/24000[vj{i}]")
+        cv, ca = f"vj{i}", f"aj{i}"
+    fin, fout = sc["fin"], sc["fout"]
+    p.append(f"[{cv}]fade=t=in:st=0:d={fin},fade=t=out:st={length-fout:.3f}:d={fout},format=yuv420p[vout]")
+    p.append(f"[{ca}]afade=t=in:st=0:d={fin},afade=t=out:st={length-fout:.3f}:d={fout}[aout]")
+    return ";".join(p)
+
+
+def scene_list():
+    return [(f"S{idx}", sc, build.events(sc)[1]) for idx, sc in enumerate(build.SCENES, 1)]
+
+
+def stage_scenes():
+    for name, sc, length in scene_list():
+        pic, orig = os.path.join(WORK, f"{name}_pic.mkv"), os.path.join(WORK, f"{name}_orig.wav")
+        if os.path.exists(pic) and os.path.exists(orig):
+            continue
+        run(["ffmpeg", "-v", "error", "-y", "-i", os.path.join(CLIPS, sc["src"]),
+             "-filter_complex", scene_graph(sc, length), "-map", "[vout]", "-t", f"{length:.3f}",
+             "-c:v", "libx264", "-preset", "slow", "-crf", "12", "-tune", "film", "-pix_fmt", "yuv420p", "-r", FPS,
+             pic + ".part.mkv", "-map", "[aout]", "-t", f"{length:.3f}", "-c:a", "pcm_f32le", "-ar", str(SR), "-ac", "2",
+             orig + ".part.wav"])
+        os.replace(pic + ".part.mkv", pic)
+        os.replace(orig + ".part.wav", orig)
+        print(name, f"{length:.2f}s rendered")
+
+
+def stage_separate():
+    """Two passes: the model runs again on the first pass's music, which takes out most of what it left of the voices
+    (whisper still read some narration in the first pass's music of S4); <name>_me.wav is the music and effects used."""
+    for name, sc, length in scene_list():
+        for src, music, voice in ((f"{name}_orig.wav", f"{name}_music.wav", f"{name}_dialogue.wav"),
+                                  (f"{name}_music.wav", f"{name}_me.wav", f"{name}_dialogue2.wav")):
+            music = os.path.join(WORK, music)
+            if os.path.exists(music):
+                continue
+            assert MODEL, "--model <UVR-MDX-NET-Voc_FT.onnx> is needed for this stage"
+            r = subprocess.run([sys.executable, "-I", os.path.join(HERE, "separate.py"), MODEL, os.path.join(WORK, src),
+                                music + ".part.wav", os.path.join(WORK, voice)], capture_output=True, text=True)
+            if r.returncode:
+                print(r.stderr[-3000:]); sys.exit(1)
+            os.replace(music + ".part.wav", music)
+            print(name, os.path.basename(music), r.stdout.strip().rsplit(":", 1)[-1])
+
+
+# ---------------------------------------------------------------- voices
+PERSON_SEX = {"Maqsudjon": "m", "Javohir": "m", "Jasmina": "f", "Mubina": "f", "Omina": "f"}
+BANDS = [125, 250, 500, 1000, 2000, 4000, 8000]
+REF_DB = -20.0           # speech level every take is first brought to
+VOICE_LIFT_DB = 1.0      # our lines sit this much above the original dialogue's level in the same place
+LEVEL_SPREAD = 4.0       # a line follows the original's loud/quiet up to this far from the scene's middle
+PRE_M, POST_M = 0.06, 0.12   # kept before a piece's first sound and after its last
+STRETCH = (0.83, 1.18)   # on-screen pieces are fitted to the actor's speaking time within these factors
+SQUEEZE_MIN = 0.80       # a piece running into the next one may be shortened down to this
+MAX_SHIFT = 0.4          # ... and the next one may then start this much after the actor
+
+
+def env_db(x, hop=0.005, win=0.02):
+    """RMS level (dB) of <win> s windows every <hop> s; window k starts at k*hop."""
+    n, h = int(SR * win), int(SR * hop)
+    if len(x) < n:
+        return np.full(1, -120.0)
+    c = np.concatenate([[0.0], np.cumsum(x.astype(np.float64) ** 2)])
+    st = np.arange(0, len(x) - n + 1, h)
+    return 10 * np.log10(np.maximum((c[st + n] - c[st]) / n, 0) + 1e-12)
+
+
+def active_rms_db(y):
+    """Speech level: mean power of the 30 ms windows within 20 dB of the loudest."""
+    e = env_db(y, hop=0.01, win=0.03)
+    act = e[e > np.percentile(e, 97) - 20]
+    return float(10 * np.log10(np.mean(10 ** (act / 10)))) if len(act) else -120.0
+
+
+def lag_of(a, b):
+    """Samples by which b lags a (b[n] ~ a[n - lag])."""
+    n = min(len(a), len(b))
+    c = np.fft.irfft(np.fft.rfft(a[:n], 2 * n) * np.conj(np.fft.rfft(b[:n], 2 * n)))
+    k = int(np.argmax(np.abs(c)))
+    return -(k - 2 * n if k > n else k)
+
+
+def norm_word(w):
+    return re.sub(r"[^a-z0-9']", "", w.lower().replace("’", "'").replace("‘", "'"))
+
+
+def noise_window(e, k=60):
+    """Start frame and level of the quietest k frames (10 ms each) that hold no digital silence."""
+    if len(e) < k:
+        return None, None
+    cs = np.convolve(e, np.ones(k) / k, mode="valid")
+    ok = np.convolve((e > -90).astype(float), np.ones(k), mode="valid") >= k - 0.5
+    if not ok.any():
+        return None, None
+    cs = np.where(ok, cs, np.inf)
+    q0 = int(np.argmin(cs))
+    return q0, float(cs[q0])
+
+
+def clean_take(x, tmp):
+    """High-pass, denoise with a profile learnt from the take's own quietest 0.6 s, de-ess, compress.
+    The take is first brought to a working level; returns (cleaned, info)."""
+    e = env_db(x, hop=0.01, win=0.01)
+    speech = float(np.percentile(e, 95))
+    q0, noise = noise_window(e)
+    gain = -14.0 - speech
+    xg = (x * 10 ** (gain / 20)).astype(np.float32)
+    den = q0 is not None and noise + gain > -72
+    lead = int(0.6 * SR) if den else 0
+    src = np.concatenate([xg[q0 * 480:q0 * 480 + lead], xg]) if den else xg
+    af = ["highpass=f=80:poles=2"]
+    if den:     # the quiet piece is played first, so the profile is ready before any speech; nf = measured floor
+        nf = int(round(min(-20, max(-80, noise + gain))))
+        af += ["asendcmd=c='0.0 afftdn sn start; 0.58 afftdn sn stop'", f"afftdn=nr=18:nf={nf}:tn=0"]
+    af += ["deesser=i=0.35:m=0.5:f=0.5", "acompressor=threshold=-24dB:ratio=2:attack=8:release=160:knee=4"]
+    write_audio(tmp + "_in.wav", src)
+    run(["ffmpeg", "-v", "error", "-y", "-i", tmp + "_in.wav", "-af", ",".join(af), "-c:a", "pcm_f32le", tmp + "_out.wav"])
+    y = read_audio(tmp + "_out.wav")[lead:]
+    lag = lag_of(xg, y[:len(xg)])
+    if 0 < lag < SR // 10:
+        y = y[lag:]
+    y = fit(y, len(xg))
+    return y.astype(np.float32), {"speech_db": round(speech, 1), "noise_db": None if noise is None else round(noise, 1),
+                                  "gain_db": round(gain, 1), "denoised": bool(den), "lag": int(lag)}
+
+
+def ltas(y):
+    n = 2048
+    fr = np.lib.stride_tricks.sliding_window_view(y, n)[::n // 2]
+    lv = 10 * np.log10(np.mean(fr.astype(np.float64) ** 2, axis=1) + 1e-12)
+    fr = fr[lv > np.percentile(lv, 95) - 14] * np.hanning(n)
+    sp = np.mean(np.abs(np.fft.rfft(fr, axis=1)) ** 2, axis=0)
+    f = np.fft.rfftfreq(n, 1 / SR)
+    v = np.array([10 * np.log10(sp[(f >= b / 1.414) & (f < b * 1.414)].sum() + 1e-12) for b in BANDS])
+    return v - v.mean()
+
+
+def eq_curves(spectra):
+    """Per-person tone correction (dB at BANDS): 60 % of the way to the group's average spectrum (below 400 Hz, to
+    the average of the same sex, so men keep their low end), at most 6 dB."""
+    mean = {p: np.mean(v, axis=0) for p, v in spectra.items()}
+    group = np.mean(list(mean.values()), axis=0)
+    out = {}
+    for p, m in mean.items():
+        target = group.copy()
+        target[:2] = np.mean([mean[q] for q in mean if PERSON_SEX[q] == PERSON_SEX[p]], axis=0)[:2]
+        out[p] = np.clip(0.6 * (target - m), -6, 6)
+    return out
+
+
+def apply_eq(y, gains_db):
+    """Zero-phase EQ: a smooth curve through the band gains (log frequency), flat outside, back to 0 dB at 20 kHz."""
+    n = 1 << int(np.ceil(np.log2(len(y) + SR)))
+    f = np.fft.rfftfreq(n, 1 / SR)
+    g = np.interp(np.log2(np.clip(f, 20, None)), np.log2(BANDS), gains_db)
+    g = np.where(f > 14000, g * np.clip((20000 - f) / 6000, 0, 1), g)
+    pad = SR // 2
+    z = np.fft.irfft(np.fft.rfft(np.concatenate([np.zeros(pad), y, np.zeros(n - len(y) - pad)])) * 10 ** (g / 20), n)
+    return z[pad:pad + len(y)].astype(np.float32)
+
+
+_WHISPER = []
+
+
+def whisper_words(y, prompt, tmp):
+    if not _WHISPER:
+        from faster_whisper import WhisperModel
+        _WHISPER.append(WhisperModel("small.en", device="cpu", compute_type="int8"))
+    write_audio(tmp + "_w.wav", y)
+    y16 = read_audio(tmp + "_w.wav", sr=16000)
+    segs, _ = _WHISPER[0].transcribe(y16, language="en", word_timestamps=True, initial_prompt=prompt,
+                                     vad_filter=False, condition_on_previous_text=False, beam_size=5)
+    return [(norm_word(w.word), round(float(w.start), 3), round(float(w.end), 3), round(float(w.probability), 3))
+            for s in segs for w in (s.words or []) if norm_word(w.word)]
+
+
+def chunk_times(words, spans):
+    """Take-relative start/end of the words of each span (None when none of them was heard)."""
+    exp = [(norm_word(w), ci) for ci, sp in enumerate(spans) for w in sp["t"].split() if norm_word(w)]
+    sm = difflib.SequenceMatcher(a=[w for w, _ in exp], b=[w[0] for w in words], autojunk=False)
+    m = {}
+    for tag, i1, i2, j1, j2 in sm.get_opcodes():
+        if tag == "equal" or (tag == "replace" and i2 - i1 == j2 - j1):
+            for k in range(i2 - i1):
+                m[i1 + k] = j1 + k
+    res = []
+    for ci in range(len(spans)):
+        idx = [m[i] for i, (_, c) in enumerate(exp) if c == ci and i in m]
+        first = next(i for i, (_, c) in enumerate(exp) if c == ci) if any(c == ci for _, c in exp) else None
+        res.append({"a": words[min(idx)][1] if idx else None, "b": words[max(idx)][2] if idx else None,
+                    "a_end": words[min(idx)][2] if idx else None, "b_start": words[max(idx)][1] if idx else None,
+                    "heard": len(idx), "words": sum(1 for _, c in exp if c == ci), "first_heard": first in m})
+    return res
+
+
+def run_edge(on, k, step, limit, g):
+    """From loud frame k, walk over loud frames joined by gaps shorter than g frames, towards limit."""
+    while True:
+        if step < 0:
+            lo = max(limit, k - g)
+            js = np.where(on[lo:k])[0]
+            if not len(js):
+                return k
+            k = lo + int(js[0])
+        else:
+            hi = min(limit, k + g)
+            js = np.where(on[k + 1:hi + 1])[0]
+            if not len(js):
+                return k
+            k = k + 1 + int(js[-1])
+
+
+def refine(e, thr, thr_hi, a, b, lo, hi, first_heard=True, a_end=None, b_start=None, hop=0.005, win=0.02):
+    """Speech start and end of a chunk whose words whisper put at a..b: the first and last strong frame (thr_hi) from
+    a - 0.15 to b + 0.3, widened over soft sound (thr) joined by gaps under 70 ms; all inside [lo, hi]. Whisper often
+    starts the first word early (on a breath or a click), so a itself is not trusted. When the chunk's first word was
+    not heard, strong sound up to 0.8 s before, with less than 0.35 s of quiet in between, is taken in too."""
+    on, strong = e >= thr, e >= thr_hi
+    idx = lambda t: int(np.clip(round(t / hop), 0, len(e) - 1))
+    g = int(0.07 / hop)
+    k0, k1 = idx(max(lo, a - 0.15)), idx(min(hi, b + 0.30))
+    ks = np.where(strong[k0:k1 + 1])[0]
+    if not len(ks):
+        return a, b
+    first, last = k0 + int(ks[0]), k0 + int(ks[-1])
+    # a soft first or last word (no strong frame inside it) must not be cut: then anchor on any sound in it
+    if a_end is not None and first * hop > a_end:
+        kk = np.where(on[idx(max(lo, a - 0.05)):idx(min(hi, a_end)) + 1])[0]
+        first = idx(max(lo, a - 0.05)) + int(kk[0]) if len(kk) else first
+    if b_start is not None and last * hop < b_start:
+        kk = np.where(on[idx(max(lo, b_start)):idx(min(hi, b + 0.05)) + 1])[0]
+        last = idx(max(lo, b_start)) + int(kk[-1]) if len(kk) else last
+    ka = run_edge(on, first, -1, idx(max(lo, a - 0.6)), g)
+    if not first_heard:
+        ka = run_edge(on, ka, -1, idx(max(lo, a - 0.8)), int(0.35 / hop))
+    a2 = ka * hop
+    b2 = run_edge(on, last, 1, idx(min(hi, b + 0.6)), g) * hop + win
+    a2, b2 = max(lo, a2), min(hi, b2)
+    return (a2, b2) if b2 > a2 + 0.05 else (a, b)
+
+
+def squeeze_pauses(piece, pre, speech, thr, excess, min_pause=0.32, keep=0.2, hop=0.005, win=0.02):
+    """Shorten quiet stretches longer than min_pause inside the speech (longest first, each down to keep seconds,
+    10 ms cross-fades) until excess seconds are gone. Returns (piece, seconds removed)."""
+    e = env_db(piece, hop, win)
+    quiet = np.concatenate([[False], e < thr, [False]])
+    d = np.diff(quiet.astype(int))
+    runs = [(k0 * hop + win / 2, (k1 - 1) * hop + win / 2) for k0, k1 in zip(np.where(d == 1)[0], np.where(d == -1)[0])]
+    runs = [r for r in runs if r[0] > pre + 0.05 and r[1] < pre + speech - 0.05 and r[1] - r[0] >= min_pause]
+    cuts, left = [], excess
+    for r0, r1 in sorted(runs, key=lambda r: r[0] - r[1]):
+        if left <= 0.01:
+            break
+        take = min((r1 - r0) - keep, left)
+        mid = (r0 + r1) / 2
+        cuts.append((mid - take / 2, mid + take / 2))
+        left -= take
+    if not cuts:
+        return piece, 0.0
+    cuts.sort()
+    xf = int(0.01 * SR)
+    res = piece[:int(cuts[0][0] * SR)].copy()
+    for k, (c0, c1) in enumerate(cuts):
+        seg = piece[int(c1 * SR):int(cuts[k + 1][0] * SR) if k + 1 < len(cuts) else len(piece)].copy()
+        m = min(xf, len(res), len(seg))
+        w = np.linspace(0, 1, m)
+        res[len(res) - m:] = res[len(res) - m:] * (1 - w) + seg[:m] * w
+        res = np.concatenate([res, seg[m:]])
+    return res.astype(np.float32), (len(piece) - len(res)) / SR
+
+
+def quietest(e, t0, t1, hop=0.005, win=0.02):
+    t = np.arange(len(e)) * hop + win / 2
+    k = np.where((t >= t0) & (t <= t1))[0]
+    return float(t[k[np.argmin(e[k])]]) if len(k) else (t0 + t1) / 2
+
+
+def stretch(y, f, tmp):
+    if abs(f - 1) < 0.005:
+        return y
+    write_audio(tmp + "_s_in.wav", y)
+    run(["rubberband", "-q", "-3", "-t", f"{f:.4f}", tmp + "_s_in.wav", tmp + "_s_out.wav"])
+    return read_audio(tmp + "_s_out.wav")
+
+
+def fade(y, fin, fout):
+    y = y.copy()
+    a, b = min(int(fin * SR), len(y) // 2), min(int(fout * SR), len(y) // 2)
+    if a:
+        y[:a] *= np.sin(np.linspace(0, np.pi / 2, a)) ** 2
+    if b:
+        y[-b:] *= np.cos(np.linspace(0, np.pi / 2, b)) ** 2
+    return y
+
+
+def stage_voices():
+    data = load_data()
+    owner = {r: c["name"] for c in data["cast"] for r in c["roles"]}
+    takes = json.load(open(os.path.join(TAKES, "takes.json")))
+    tmpd = os.path.join(WORK, "_voices_tmp")
+    os.makedirs(tmpd, exist_ok=True)
+    # pass 1 (cached): clean every take, hear its words, measure its tone
+    clean, info, spectra = {}, {}, {}
+    for sc in data["scenes"]:
+        for l in sc["lines"]:
+            lid = l["id"]
+            cpath, jpath = os.path.join(tmpd, f"{lid}_clean.wav"), os.path.join(tmpd, f"{lid}.json")
+            if os.path.exists(cpath) and os.path.exists(jpath):
+                y, inf = read_audio(cpath), json.load(open(jpath))
+            else:
+                y, inf = clean_take(read_audio(os.path.join(TAKES, f"{lid}.wav")), os.path.join(tmpd, lid))
+                inf["words"] = whisper_words(y, l["text"], os.path.join(tmpd, lid))
+                write_audio(cpath, y)
+                json.dump(inf, open(jpath, "w"))
+            clean[lid], info[lid] = y, inf
+            spectra.setdefault(owner[l["role"]], []).append(ltas(y))
+    missing = [sc["key"] for sc in data["scenes"] if not os.path.exists(os.path.join(WORK, f"{sc['key']}_dialogue.wav"))]
+    if missing:
+        print("takes cleaned and transcribed; run the separate stage first for", missing)
+        return
+    eqs = eq_curves(spectra)
+    report = {"eq": {p: [round(float(v), 1) for v in g] for p, g in eqs.items()}, "lines": {}, "pieces": []}
+    for sc in data["scenes"]:
+        name, length = sc["key"], sc["length"]
+        dial = read_audio(os.path.join(WORK, f"{name}_dialogue.wav"), ch=2).mean(axis=0)
+        orig_db = {}
+        for l in sc["lines"]:
+            parts = [dial[int(max(0, sp["s"] - 0.05) * SR):int((sp["e"] + 0.05) * SR)] for sp in l["spans"]]
+            orig_db[l["id"]] = active_rms_db(np.concatenate(parts))
+        med = float(np.median(list(orig_db.values())))
+        track = np.zeros(int((length + 3) * SR), np.float32)
+        plan = []
+        for l in sc["lines"]:
+            lid, who, t = l["id"], owner[l["role"]], takes[l["id"]]
+            target = med + float(np.clip(orig_db[lid] - med, -LEVEL_SPREAD, LEVEL_SPREAD)) + VOICE_LIFT_DB
+            y = apply_eq(clean[lid], eqs[who])
+            y *= 10 ** ((target - active_rms_db(y)) / 20)
+            e = env_db(y)
+            heard_db = e[e > -100]
+            thr = max(np.percentile(e, 97) - 28, (np.percentile(heard_db, 8) + 10) if len(heard_db) else -100)
+            thr_hi = max(np.percentile(e, 97) - 20, thr + 4)
+            dur, spans = len(y) / SR, l["spans"]
+            ct = chunk_times([tuple(w) for w in info[lid]["words"]], spans)
+            # where nothing of a span was heard: place it by the level, in proportion to the spans
+            act_t = np.where(e >= thr)[0] * 0.005
+            act_t = act_t[act_t > spans[0]["s"] - t["vt0"] - 1.2]
+            for ci, c in enumerate(ct):
+                if c["a"] is None:
+                    tot = max(spans[-1]["e"] - spans[0]["s"], 0.1)
+                    r0, r1 = (act_t[0], act_t[-1]) if len(act_t) else (spans[0]["s"] - t["vt0"], spans[0]["s"] - t["vt0"] + tot)
+                    c["a"] = r0 + (spans[ci]["s"] - spans[0]["s"]) / tot * (r1 - r0)
+                    c["b"] = r0 + (spans[ci]["e"] - spans[0]["s"]) / tot * (r1 - r0)
+                    c["fallback"] = True
+            cuts = [0.0]
+            for ci in range(1, len(ct)):
+                b0, a1 = ct[ci - 1]["b"], ct[ci]["a"]
+                cuts.append(quietest(e, *((b0, a1) if b0 < a1 else (a1 - 0.15, b0 + 0.15))))
+            cuts.append(dur)
+            for ci, (c, sp) in enumerate(zip(ct, spans)):
+                a, b = refine(e, thr, thr_hi, c["a"], c["b"], cuts[ci], cuts[ci + 1], c.get("first_heard", True),
+                              c.get("a_end"), c.get("b_start"))
+                ws = [w for w in info[lid]["words"] if c["a"] - 0.01 <= w[1] and w[2] <= c["b"] + 0.01]
+                lost = sum(1 for w in ws if w[2] < a + 0.02 or w[1] > b - 0.02)     # a word wholly outside the cut
+                a0, b0 = max(cuts[ci], a - PRE_M), min(cuts[ci + 1], b + POST_M)
+                speech, want = max(b - a, 0.05), sp["e"] - sp["s"]
+                piece, removed = y[int(a0 * SR):int(b0 * SR)], 0.0
+                if speech > want * 1.08:      # longer than the actor: first take out some of our own long pauses
+                    piece, removed = squeeze_pauses(piece, a - a0, speech, thr, speech - want)
+                    speech -= removed
+                f = want / speech
+                f = 1.0 if sp["vo"] or abs(f - 1) <= 0.04 else float(np.clip(f, *STRETCH))
+                plan.append({"line": lid, "ci": ci, "who": who, "vo": bool(sp["vo"]), "y": piece,
+                             "pre": a - a0, "speech": speech, "f": f, "start": sp["s"], "want": round(want, 3),
+                             "raw_err": round(t["vt0"] + a - sp["s"], 3), "heard": c["heard"], "words": c["words"],
+                             "fallback": bool(c.get("fallback")), "level_db": round(target, 1), "pause_cut": round(removed, 3), "lost_words": lost,
+                             "orig_db": round(orig_db[lid], 1)})
+        # a piece must not run into the next one: shorten it (to SQUEEZE_MIN), then start the next one up to
+        # MAX_SHIFT later; whatever is left overlaps
+        plan.sort(key=lambda p: p["start"])
+        for p, q in zip(plan, plan[1:]):
+            limit = q["start"] - 0.06
+            if p["start"] + p["speech"] * p["f"] > limit:
+                need = (limit - p["start"]) / p["speech"]
+                if need < p["f"]:
+                    p["f"] = max(need, SQUEEZE_MIN)
+                over = p["start"] + p["speech"] * p["f"] - limit
+                if over > 0:
+                    q["shift"] = round(min(over, MAX_SHIFT), 3)
+                    q["start"] += q["shift"]
+                    p["overlap"] = round(max(0.0, over - q["shift"]), 3)
+        for k, p in enumerate(plan):
+            z = stretch(p["y"], p["f"], os.path.join(tmpd, f"{p['line']}_{p['ci']}"))
+            s0 = p["start"] - p["pre"] * p["f"]
+            on, off = p["start"], p["start"] + p["speech"] * p["f"]
+            if k + 1 < len(plan):
+                q = plan[k + 1]
+                stop = max(q["start"] - q["pre"] * q["f"], off + 0.04)
+                z = z[:max(int((stop - s0) * SR), 1)]
+            tail = len(z) / SR - (off - s0)
+            z = fade(z, min(0.015, max(0.005, p["pre"] * p["f"])), float(np.clip(tail, 0.01, 0.05)))
+            i0 = int(round(s0 * SR))
+            if i0 < 0:
+                z, i0 = z[-i0:], 0
+            track[i0:i0 + len(z)] += z[:len(track) - i0]
+            report["pieces"].append({k2: (round(v, 3) if isinstance(v, float) else v) for k2, v in p.items() if k2 != "y"}
+                                    | {"scene": name, "on": round(on, 3), "off": round(off, 3)})
+        write_audio(os.path.join(WORK, f"{name}_voice.wav"), track[:int(round(length * SR))])
+        print(f"{name}: {len(plan)} pieces, level {med:+.1f} dB (scene's original dialogue)")
+    json.dump(report, open(os.path.join(WORK, "voices.json"), "w"), indent=1)
+    P = report["pieces"]
+    errs = np.array([abs(p["raw_err"]) for p in P])
+    st = [p["f"] for p in P if p["f"] != 1.0]
+    print(f"{len(P)} pieces: recorded start was off by >0.1 s in {int((errs > 0.1).sum())} (median {np.median(errs):.2f} s),"
+          f" now on the actor's start; stretched {len(st)} ({min(st, default=1):.2f}-{max(st, default=1):.2f});"
+          f" words outside the cut (check!): {sum(p['lost_words'] for p in P)};"
+          f" pauses shortened in {sum(1 for p in P if p['pause_cut'])} ({sum(p['pause_cut'] for p in P):.1f} s);"
+          f" started later to avoid overlap: {sum(1 for p in P if p.get('shift'))}; words not heard: "
+          f"{sum(p['fallback'] for p in P)}; still overlapping: {sum(1 for p in P if p.get('overlap'))}")
+    print("tone correction per person (dB at", BANDS, "):", report["eq"])
+
+
+# ---------------------------------------------------------------- mix
+DUCK_DB = 3.0            # music and effects go down this much under a voice
+DIALOGUE_DB = -27.0      # each scene is turned up or down as a whole so our voices sit here: the four clips come from
+                         # different uploads (S1 was 10 dB quieter than S2), so the film would jump in level otherwise
+
+
+def follow(target, attack, release, rate):
+    """One-pole smoothing of a gain curve (dB): quick to go down, slow to come back."""
+    out = np.empty_like(target)
+    aa, ar = math.exp(-1 / (attack * rate)), math.exp(-1 / (release * rate))
+    g = 0.0
+    for i in range(len(target)):
+        a = aa if target[i] < g else ar
+        g = a * g + (1 - a) * target[i]
+        out[i] = g
+    return out
+
+
+def stage_mix():
+    data = load_data()
+    gains = {}
+    for sc in data["scenes"]:
+        name, n = sc["key"], int(round(sc["length"] * SR))
+        music = fit(read_audio(os.path.join(WORK, f"{name}_me.wav"), ch=2), n)
+        voice = fit(read_audio(os.path.join(WORK, f"{name}_voice.wav")), n)
+        dial = fit(read_audio(os.path.join(WORK, f"{name}_dialogue.wav"), ch=2).mean(axis=0), n)
+        hop = 0.005
+        ev, ed = env_db(voice, hop=hop, win=0.03), env_db(dial, hop=hop, win=0.03)
+        vref, dref = active_rms_db(voice), active_rms_db(dial)
+        # duck under our voices, and a little where the original dialogue was (hides what is left of it)
+        key = np.maximum(np.clip((ev - (vref - 22)) / 10, 0, 1), 0.6 * np.clip((ed - (dref - 22)) / 10, 0, 1))
+        gdb = follow(-DUCK_DB * key, 0.04, 0.45, 1 / hop)
+        g = 10 ** (np.interp(np.arange(n) / SR, np.arange(len(gdb)) * hop + 0.015, gdb) / 20)
+        fe = np.ones(n, np.float32)
+        a, b = int(sc["fin"] * SR), int(sc["fout"] * SR)
+        fe[:a], fe[n - b:] = np.linspace(0, 1, a), np.linspace(1, 0, b)
+        edge = max(float(np.abs(voice[:a]).max(initial=0)), float(np.abs(voice[n - b:]).max(initial=0)))
+        gains[name] = round(DIALOGUE_DB - vref, 2)
+        mix = (music * g[None, :] + (voice * fe)[None, :]) * 10 ** (gains[name] / 20)
+        write_audio(os.path.join(WORK, f"{name}_mix.wav"), mix)
+        print(f"{name}: voices {vref:.1f} dB (original dialogue {dref:.1f} dB), scene turned {gains[name]:+.1f} dB,"
+              f" music ducked {-gdb.min():.1f} dB at most, voice in the scene fades {20 * np.log10(edge + 1e-9):.0f} dBFS peak")
+    json.dump(gains, open(os.path.join(WORK, "mix_gains.json"), "w"))
+
+
+# ---------------------------------------------------------------- film
+XO = 0.5                 # scenes overlap this much where one fades out and the next fades in
+TITLE_IN, TITLE_OUT = (1.2, 1.2), (7.6, 1.4)     # title over the first shot: fade in (start, length), fade out
+CARD_A, CARD_B, CARD_X = 6.5, 7.5, 0.8           # credit cards and their cross-fade
+F_SUB = build.av(46, 5)
+CREDITS_BED = ("S3", 58.0, -4.0)   # under the credits: the film's own score from the run scene (from 58 s), held tones only, -4 dB
+
+
+def harmonic(x, n_fft=4096, hop=1024, k=17):
+    """Harmonic part of a stereo signal (median-filter HPSS, soft mask): keeps held notes, drops footsteps and knocks."""
+    win = np.hanning(n_fft + 1)[:-1]
+    out = []
+    for ch in x:
+        pad = np.pad(ch, (n_fft // 2, n_fft // 2 + hop))
+        nfr = (len(pad) - n_fft) // hop + 1
+        fr = np.lib.stride_tricks.sliding_window_view(pad, n_fft)[::hop][:nfr] * win
+        X = np.fft.rfft(fr, axis=1)                         # [frames, bins]
+        S = np.abs(X)
+        h = np.median(np.lib.stride_tricks.sliding_window_view(np.pad(S, ((k // 2, k // 2), (0, 0)), mode="edge"), k, axis=0), axis=-1)
+        p = np.median(np.lib.stride_tricks.sliding_window_view(np.pad(S, ((0, 0), (k // 2, k // 2)), mode="edge"), k, axis=1), axis=-1)
+        Y = X * (h ** 2 / (h ** 2 + p ** 2 + 1e-12))
+        y = np.zeros(len(pad))
+        wsum = np.zeros(len(pad))
+        for i, f in enumerate(np.fft.irfft(Y, n=n_fft, axis=1)):
+            y[i * hop:i * hop + n_fft] += f * win
+            wsum[i * hop:i * hop + n_fft] += win ** 2
+        out.append((y / np.maximum(wsum, 1e-8))[n_fft // 2:n_fft // 2 + len(ch)])
+    return np.array(out, dtype=np.float32)
+
+
+def credits_bed(length):
+    name, t0, gain_db = CREDITS_BED
+    me = read_audio(os.path.join(WORK, f"{name}_me.wav"), ch=2)
+    gain_db += json.load(open(os.path.join(WORK, "mix_gains.json")))[name]       # same turn as its scene
+    x = harmonic(me[:, int(t0 * SR):int((t0 + length) * SR)]) * 10 ** (gain_db / 20)
+    env = np.ones(x.shape[1], np.float32)
+    a, b = int(1.5 * SR), int(3.5 * SR)
+    env[:a] = np.sin(np.linspace(0, np.pi / 2, a)) ** 2
+    env[-b:] = np.cos(np.linspace(0, np.pi / 2, b)) ** 2
+    return x * env
+
+
+def timeline(data):
+    starts, t = [], 0.0
+    for k, sc in enumerate(data["scenes"]):
+        t -= XO if k else 0.0
+        starts.append(t)
+        t += sc["length"]
+    cred = t - XO
+    return starts, cred, cred + CARD_A + CARD_B - CARD_X
+
+
+def card_bg():
+    bg = Image.new("RGB", (FW, FH), (28, 15, 9))
+    glow = Image.new("L", (FW, FH), 0)
+    ImageDraw.Draw(glow).ellipse([FW * 0.12, FH * 0.05, FW * 0.88, FH * 1.0], fill=255)
+    glow = glow.filter(ImageFilter.GaussianBlur(240))
+    return Image.composite(Image.new("RGB", (FW, FH), (78, 46, 29)), bg, glow).convert("RGBA")
+
+
+def shadowed(img, draw_fn, blur=6, alpha=200):
+    """Draw text twice: blurred black underneath, then the text itself."""
+    sh = Image.new("RGBA", img.size, (0, 0, 0, 0))
+    draw_fn(ImageDraw.Draw(sh), (0, 0, 0, alpha))
+    img = Image.alpha_composite(img, sh.filter(ImageFilter.GaussianBlur(blur)))
+    draw_fn(ImageDraw.Draw(img), None)
+    return img
+
+
+def title_png(path):
+    img = Image.new("RGBA", (FW, FH), (0, 0, 0, 0))
+    halo = Image.new("L", (FW, FH), 0)
+    ImageDraw.Draw(halo).ellipse([FW / 2 - 560, 170, FW / 2 + 560, 540], fill=110)
+    shade = Image.new("RGBA", (FW, FH), (10, 6, 3, 255))
+    shade.putalpha(halo.filter(ImageFilter.GaussianBlur(80)))
+    img = Image.alpha_composite(img, shade)
+    fe = build.feather(250, -14)
+    sh = Image.new("RGBA", img.size, (0, 0, 0, 0))
+    sh.alpha_composite(Image.merge("RGBA", (*[Image.new("L", fe.size, 0)] * 3, fe.getchannel("A"))),
+                       (int(FW / 2 - fe.width / 2), 178))
+    img = Image.alpha_composite(img, sh.filter(ImageFilter.GaussianBlur(5)))
+    img.alpha_composite(fe, (int(FW / 2 - fe.width / 2), 178))
+
+    def text(d, col):
+        d.text((FW / 2, 300), "Forrest Gump", font=build.at(132, 3), fill=col or (250, 242, 230), anchor="ma")
+        build.spaced(d, (FW / 2, 462), "AIFU EDITION", build.av(36, 2), col or (244, 208, 140), 11, anchor_center=True)
+    shadowed(img, text, blur=7, alpha=230).save(path)
+
+
+def credit_rows(data):
+    rows = []
+    for c in data["cast"]:
+        labels = []
+        for r in c["roles"]:
+            full = data["roles"][r]
+            base = re.sub(r"\s*\d+$", "", full)
+            lab = {"Boy": "Boys", "Bully": "Bullies"}.get(base, base) if base != full else full
+            if lab not in labels:
+                labels.append(lab)
+        rows.append((" · ".join(labels).upper(), c["name"]))
+    return rows
+
+
+def card_a_png(data, path):
+    img = card_bg()
+    fe = build.feather(200, -12)
+    img.alpha_composite(fe, (int(FW / 2 - fe.width / 2), 190))
+    d = ImageDraw.Draw(img)
+    build.spaced(d, (FW / 2, 358), "VOICE CAST", build.av(30, 2), (240, 205, 136), 9, anchor_center=True)
+    f_role, f_name = build.av(30, 2), build.at(58, 3)
+    rows = credit_rows(data)
+    y0 = 460
+    for i, (role, name) in enumerate(rows):
+        y = y0 + i * 108
+        wr = sum(f_role.getlength(c) for c in role) + 3 * (len(role) - 1)
+        build.spaced(d, (FW / 2 - 40 - wr, y + 20), role, f_role, (196, 178, 162), 3)
+        d.text((FW / 2 + 40, y), name, font=f_name, fill=(250, 242, 230))
+    img.convert("RGB").save(path)
+
+
+def card_b_png(path):
+    img = card_bg()
+    d = ImageDraw.Draw(img)
+    d.text((FW / 2, 200), "Forrest Gump: AIFU Edition", font=build.at(72, 3), fill=(250, 242, 230), anchor="ma")
+    gi = build.ImageFont.truetype(build.GI, 42)
+    d.text((FW / 2, 330), "An original English parody script,", font=gi, fill=(232, 192, 128), anchor="ma")
+    d.text((FW / 2, 386), "written and voiced by our group.", font=gi, fill=(232, 192, 128), anchor="ma")
+    f = build.av(32, 5)
+    d.text((FW / 2, 520), "Film footage: Forrest Gump (1994), Paramount Pictures.", font=f, fill=(206, 192, 180), anchor="ma")
+    d.text((FW / 2, 566), "Used for an educational project only.", font=f, fill=(206, 192, 180), anchor="ma")
+    build.spaced(d, (FW / 2, 690), "AIFU  ·  ENGLISH PHILOLOGY  ·  SPEAKING  ·  2026", build.av(28, 2), (240, 205, 136), 6,
+                 anchor_center=True)
+    d.text((FW / 2, 800), "Thank you for watching!", font=build.at(56, 3), fill=(250, 242, 230), anchor="ma")
+    img.convert("RGB").save(path)
+
+
+def sub_png(text, path):
+    img = Image.new("RGBA", (FW, BAR), (0, 0, 0, 0))
+    lines = build.wrap(text, F_SUB, 1700)
+    lh = 54
+    top = (BAR - lh * len(lines)) / 2 - 2
+
+    def draw(d, col):
+        for i, ln in enumerate(lines):
+            d.text((FW / 2, top + i * lh + (2 if col else 0)), ln, font=F_SUB, fill=col or (255, 255, 255, 255), anchor="ma")
+    shadowed(img, draw, blur=2.5, alpha=255).save(path)
+    return lines
+
+
+def subtitle_events(data, starts):
+    rep = json.load(open(os.path.join(WORK, "voices.json")))
+    text = {(l["id"], ci): sp["t"] for sc in data["scenes"] for l in sc["lines"] for ci, sp in enumerate(l["spans"])}
+    scene_of = {sc["key"]: k for k, sc in enumerate(data["scenes"])}
+    ev = []
+    for p in sorted(rep["pieces"], key=lambda p: starts[scene_of[p["scene"]]] + p["on"]):
+        off = starts[scene_of[p["scene"]]]
+        on, end, t = p["on"] + off, p["off"] + off, text[(p["line"], p["ci"])].strip()
+        if ev and ev[-1]["line"] == p["line"] and on - ev[-1]["end"] < 0.8 and len(ev[-1]["t"]) + len(t) < 88:
+            ev[-1]["end"], ev[-1]["t"] = end, ev[-1]["t"] + " " + t
+        else:
+            ev.append({"line": p["line"], "on": on, "end": end, "t": t})
+    for e in ev:
+        e["show"] = e["on"] - 0.10
+        e["hide"] = max(e["end"] + 0.45, e["show"] + 1.0)
+    for a, b in zip(ev, ev[1:]):
+        if a["hide"] > b["show"] - 0.08:
+            a["hide"] = max(b["show"] - 0.08, a["show"] + 0.5)
+            b["show"] = max(b["show"], a["hide"] + 0.04)
+    return ev
+
+
+def srt_time(t):
+    ms = int(round(t * 1000))
+    return f"{ms // 3600000:02d}:{ms // 60000 % 60:02d}:{ms // 1000 % 60:02d},{ms % 1000:03d}"
+
+
+def stage_film():
+    data = load_data()
+    starts, cred, total = timeline(data)
+    fd = os.path.join(WORK, "film")
+    os.makedirs(fd, exist_ok=True)
+    # sound: the scene mixes on the film's timeline, brought to -16 LUFS, peaks held under -1.5 dBTP
+    audio = os.path.join(fd, "film_audio.wav")
+    if not os.path.exists(audio):
+        n = int(round(total * SR))
+        film = np.zeros((2, n + SR), np.float32)
+        for k, sc in enumerate(data["scenes"]):
+            m = read_audio(os.path.join(WORK, f"{sc['key']}_mix.wav"), ch=2)
+            i0 = int(round(starts[k] * SR))
+            film[:, i0:i0 + m.shape[1]] += m
+        if CREDITS_BED:
+            bed = credits_bed(total - cred)
+            i0 = int(round(cred * SR))
+            film[:, i0:i0 + bed.shape[1]] += bed[:, :film.shape[1] - i0]
+        write_audio(os.path.join(fd, "film_raw.wav"), film[:, :n])
+        js = run(["ffmpeg", "-hide_banner", "-i", os.path.join(fd, "film_raw.wav"), "-af",
+                  "loudnorm=I=-16:TP=-1.5:LRA=11:print_format=json", "-f", "null", "-"])
+        meas = json.loads(js[js.rindex("{"):js.rindex("}") + 1])
+        gain = -16.0 - float(meas["input_i"])
+        run(["ffmpeg", "-v", "error", "-y", "-i", os.path.join(fd, "film_raw.wav"), "-af",
+             f"volume={gain:.2f}dB,alimiter=limit=0.79:attack=3:release=60:level=false", "-c:a", "pcm_f32le", audio])
+        js = run(["ffmpeg", "-hide_banner", "-i", audio, "-af", "loudnorm=I=-16:TP=-1.5:LRA=11:print_format=json",
+                  "-f", "null", "-"])
+        out = json.loads(js[js.rindex("{"):js.rindex("}") + 1])
+        print(f"sound: {meas['input_i']} -> {out['input_i']} LUFS, true peak {out['input_tp']} dBTP, LRA {out['input_lra']}")
+    # pictures for the title, the credits and the subtitles
+    title, ca, cb = (os.path.join(fd, f) for f in ("title.png", "card_a.png", "card_b.png"))
+    title_png(title)
+    card_a_png(data, ca)
+    card_b_png(cb)
+    ev = subtitle_events(data, starts)
+    sd = os.path.join(fd, "subs")
+    os.makedirs(sd, exist_ok=True)
+    blank = os.path.join(sd, "blank.png")
+    Image.new("RGBA", (FW, BAR), (0, 0, 0, 0)).save(blank)
+    lst, srt, t = ["ffconcat version 1.0"], [], 0.0
+    for i, e in enumerate(ev):
+        if e["show"] > t + 0.001:
+            lst += [f"file '{blank}'", f"duration {e['show'] - t:.3f}"]
+        p = os.path.join(sd, f"sub_{i:03d}.png")
+        lines = sub_png(e["t"], p)
+        lst += [f"file '{p}'", f"duration {e['hide'] - e['show']:.3f}"]
+        srt += [str(i + 1), f"{srt_time(e['show'])} --> {srt_time(e['hide'])}", *lines, ""]
+        t = e["hide"]
+    lst += [f"file '{blank}'", f"duration {max(total - t, 0.1):.3f}", f"file '{blank}'"]
+    open(os.path.join(sd, "subs.ffconcat"), "w").write("\n".join(lst) + "\n")
+    open(os.path.join(OUT, NAME + ".srt"), "w", encoding="utf-8").write("\n".join(srt))
+    json.dump(ev, open(os.path.join(fd, "subs.json"), "w"), indent=1)
+    print(f"{len(ev)} subtitles; film {total:.2f}s; scenes start at {[round(s, 2) for s in starts]}, credits {cred:.2f}")
+
+    def graph(with_subs):
+        g = []
+        for k in range(4):
+            g.append(f"[{k}:v]setpts=PTS-STARTPTS,fps={FPS},pad={FW}:{FH}:0:{BAR}:black,setsar=1,format=yuv420p,"
+                     f"settb=1001/24000[s{k}]")
+        g.append(f"[5:v]fps={FPS},format=yuv420p,setsar=1,fade=t=in:st=0:d=0.8,settb=1001/24000[ca]")
+        g.append(f"[6:v]fps={FPS},format=yuv420p,setsar=1,fade=t=out:st={CARD_B - 1.2}:d=1.2,settb=1001/24000[cb]")
+        g.append(f"[ca][cb]xfade=transition=fade:duration={CARD_X}:offset={CARD_A - CARD_X:.3f}[cr]")
+        cur = "s0"
+        for k in range(1, 4):
+            g.append(f"[{cur}][s{k}]xfade=transition=fade:duration={XO}:offset={starts[k]:.3f}[j{k}]")
+            cur = f"j{k}"
+        g.append(f"[{cur}][cr]xfade=transition=fade:duration={XO}:offset={cred:.3f}[jc]")
+        g.append(f"[4:v]fps={FPS},format=rgba,fade=t=in:st={TITLE_IN[0]}:d={TITLE_IN[1]}:alpha=1,"
+                 f"fade=t=out:st={TITLE_OUT[0]}:d={TITLE_OUT[1]}:alpha=1[tt]")
+        g.append("[jc][tt]overlay=0:0:eof_action=pass:format=auto[vt]")
+        if with_subs:
+            g.append(f"[8:v]format=rgba[sb]")
+            g.append(f"[vt][sb]overlay=0:{FH - BAR}:eof_action=pass:format=auto,format=yuv420p[vout]")
+        else:
+            g.append("[vt]format=yuv420p[vout]")
+        return ";".join(g)
+
+    ins = []
+    for k in range(4):
+        ins += ["-i", os.path.join(WORK, f"S{k + 1}_pic.mkv")]
+    ins += ["-loop", "1", "-framerate", FPS, "-t", f"{TITLE_OUT[0] + TITLE_OUT[1] + 0.5}", "-i", title,
+            "-loop", "1", "-framerate", FPS, "-t", f"{CARD_A}", "-i", ca,
+            "-loop", "1", "-framerate", FPS, "-t", f"{CARD_B}", "-i", cb,
+            "-i", audio,
+            "-f", "concat", "-safe", "0", "-i", os.path.join(sd, "subs.ffconcat")]
+    enc = ["-c:v", "libx264", "-preset", "slow", "-crf", "18", "-tune", "film", "-profile:v", "high", "-pix_fmt", "yuv420p",
+           "-r", FPS, "-g", "48", "-c:a", "aac", "-b:a", "256k", "-ar", str(SR), "-movflags", "+faststart",
+           "-t", f"{total:.3f}", "-metadata", "title=Forrest Gump: AIFU Edition"]
+    for with_subs, suffix in ((False, ""), (True, "-subtitles")):
+        out = os.path.join(OUT, NAME + suffix + ".mp4")
+        run(["ffmpeg", "-v", "error", "-y", *ins, "-filter_complex", graph(with_subs), "-map", "[vout]", "-map", "7:a",
+             *enc, out + ".part.mp4"])
+        os.replace(out + ".part.mp4", out)
+        print(out, f"{os.path.getsize(out) / 2**20:.1f} MiB")
+    # phone copy (fits a 30 MiB message): 960x540, subtitles in, two-pass
+    src, out = os.path.join(OUT, NAME + "-subtitles.mp4"), os.path.join(OUT, NAME + "-telefon.mp4")
+    kbps = int((29.0 * 2**20 * 8 / total - 96000) / 1000 * 0.97)
+    log = os.path.join(fd, "x264pass")
+    common = ["-vf", "scale=960:540:flags=lanczos", "-c:v", "libx264", "-preset", "slow", "-b:v", f"{kbps}k",
+              "-pix_fmt", "yuv420p", "-passlogfile", log]
+    run(["ffmpeg", "-v", "error", "-y", "-i", src, *common, "-pass", "1", "-an", "-f", "mp4", "/dev/null"])
+    run(["ffmpeg", "-v", "error", "-y", "-i", src, *common, "-pass", "2", "-c:a", "aac", "-b:a", "96k",
+         "-movflags", "+faststart", out])
+    print(out, f"{os.path.getsize(out) / 2**20:.1f} MiB ({kbps} kbps video)")
+
+
+STAGES = {"scenes": stage_scenes, "separate": stage_separate, "voices": stage_voices, "mix": stage_mix,
+          "film": stage_film}
+
+if __name__ == "__main__":
+    for s in (list(STAGES) if STAGE == "all" else [STAGE]):
+        STAGES[s]()
