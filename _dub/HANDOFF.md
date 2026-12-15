@@ -1,6 +1,6 @@
 # maqsudjon.com/dub: hand-off notes
 
-The dubbing studio for the AIFU speaking assignment. Three options; the group picks one:
+The dubbing studio for the AIFU speaking assignment. Three options; the group recorded all three (see Status):
 
 1. "Forrest Gump: AIFU Edition" (film): original English parody script, 52 lines, 4 scenes.
 2. "The Wild Robot: AIFU Edition" (multfilm): original English parody script, 71 lines, 3 scenes. Roz is a robot English
@@ -20,7 +20,7 @@ Folders starting with `_` are not published by GitHub Pages, so this folder is r
 | Page | `dub/` (static, served at https://maqsudjon.com/dub/) | Vanilla JS. `noindex`, not in the sitemap. `data.js` (Gump), `data-robot.js` (robot) and `data-panda.js` (panda) are generated, do not edit by hand. A switch at the top picks the option; `?p=gump` / `?p=robot` / `?p=panda` links straight to one, the last choice is kept in localStorage `dub.project`. The chosen name (`dub.person`) is kept across options: in an option without that person (Omina in 1 and 2) the page says which options have her lines. |
 | API | `_dub/worker/` → Cloudflare Worker `aifu-dub`, https://aifu-dub.maqsudjon-polatov.workers.dev | Free plan. KV `MEDIA` (id `d03a8798196d4872b09d938846b383e6`): `video/S1..S4` (Gump), `video/R1..R3` (robot) and `video/P1..P4` (panda) scene videos, `take/<id>` WAV takes. D1 `aifu-dub`: table `takes` (see `schema.sql`). Robot takes are stored with an `R` before the line id (`R1.01`), panda takes with a `P` (`P1.01`), so the scripts never share a line. |
 | Group code | Worker secret `DUB_CODE` | Every route but `/api/health` needs it in `X-Dub-Key`. The owner has it. Change: `npx wrangler secret put DUB_CODE`. |
-| Tools | `_dub/tools/` | `build.py`: the rehearsal-video builder, with the Gump script v2 and line timings (`SCENES`). `robot.py` / `panda.py`: the robot and panda scripts, roles and card texts; every tool runs on them with `DUB_PROJECT=robot` / `DUB_PROJECT=panda`. `web_export.py`: clean scene videos + `scenes.json`. `make_data.py <project>`: writes the page data and holds each option's `cast` (who says which role). `transcribe.py`: faster-whisper word timings. |
+| Tools | `_dub/tools/` | `build.py`: the rehearsal-video builder, with the Gump script v2 and line timings (`SCENES`). `robot.py` / `panda.py`: the robot and panda scripts, roles and card texts; every tool runs on them with `DUB_PROJECT=robot` / `DUB_PROJECT=panda`. `web_export.py`: clean scene videos + `scenes.json`. `make_data.py <project>`: writes the page data and holds each option's `cast` (who says which role). `transcribe.py`: faster-whisper word timings. `pull_takes.py`, `final_mix.py`, `separate.py`: the final films (see "Final films"). |
 
 Cast (in `make_data.py`), Gump: Maqsudjon = Forrest (narrator); Mubina = Young Forrest; Jasmina = Jenny + bus driver;
 Javohir = Bubba + bus boys + bullies. Robot: Jasmina = Roz (21 lines); Mubina = Pinktail + weasel 3 (15);
@@ -96,39 +96,72 @@ Phone copy: two-pass x264 `-b:v 520k`, `scale=854:480`, AAC 96k, `+faststart`.
   options 1 and 2 yet. The owner's call: if the group picks Gump or Robot, give Omina lines in that option then (move roles
   in `make_data.py`; ask the owner about lines someone already recorded). Nothing to do before the choice.
 - 2026-12-13: the group chose Gump and recorded all 52 lines with the four-person cast above (Omina has no Gump lines and is
-  not in the credits). Final film made with `final_mix.py` (see "Final film"); the owner has the files.
-- Next: only if the group asks for changes (a line re-recorded: pull it, delete `<work_dir>/_voices_tmp/<line>*` and rerun
-  from `voices`).
+  not in the credits). Final film made with `final_mix.py` (see "Final films"); the owner has the files.
+- 2026-12-15: by 2026-12-14 the group had also recorded every Robot (71) and Panda (96) line, each by the person cast for
+  it (Omina only in Panda). Final films made for both. Gump was remade with the same, better mix (the music ducks deeper
+  where it would cover words); the 2026-12-13 Gump files are kept next to it with that date in their names. Which film
+  the group hands in is their call.
+- Next: only if the group asks for changes (a line re-recorded: pull the takes again, delete
+  `<work_dir>/_voices_tmp/<line>*` (line id without the R/P) and rerun from `voices`).
 
-## Final film (Gump)
+## Final films
 
-One continuous film: no rehearsal cards or labels, scenes joined by short dips to black, the film's music and effects
-kept with the original dialogue taken out, only our voices. Title over the first shot, end credits (voice cast, the
-footage credit, the film's run-scene score under them). 1080p, with and without English subtitles in the lower black bar.
+One continuous film per option: no rehearsal cards or labels, scenes joined by short dips to black, the film's music
+and effects kept with the original dialogue taken out, only our voices. Gump: the title over the first shot. Robot and
+Panda: a title card first (their first shots have dialogue at once) with the film's own music under it. End credits
+(voice cast, the footage credit) over the film's music. 1080p, with and without English subtitles in the lower black bar.
 
 ```bash
+DUB_KEY=<group code> python3 -I _dub/tools/pull_takes.py gump <takes_dir>      # or robot / panda
 python -I _dub/tools/final_mix.py all clips <takes_dir> <work_dir> . --model <models>/UVR-MDX-NET-Voc_FT.onnx
+python -I _dub/tools/final_mix.py all clips/robot <takes_dir> <work_dir> . --project robot --model <...>
+python -I _dub/tools/final_mix.py all clips/panda <takes_dir> <work_dir> . --project panda --model <...>
 ```
 
-- `<takes_dir>`: `<line>.wav` (newest approved take per line, pulled as above) and `takes.json` (`{line: take row}`, needs `vt0`).
+- `pull_takes.py` writes the newest approved take per line (`<line>.wav`; robot and panda lines are `R1.01`, `P1.01`)
+  and `takes.json` (`{line: take row}`, with `vt0`), and checks each WAV. Use one `<takes_dir>` and one `<work_dir>` per
+  project.
 - Needs Python with numpy, onnxruntime, faster-whisper (model `small.en`) and Pillow; `ffmpeg` and `rubberband` on PATH.
 - Model (not in git): `UVR-MDX-NET-Voc_FT.onnx` from the Ultimate Vocal Remover public models
   (github.com/TRvlvr/model_repo, release `all-public-models`), 66,762,490 bytes,
   sha256 `534b2070fcc7df514b13ef660dc8cbb328679c2374d04354a5c42bb14ecce111`. `separate.py` runs it with onnxruntime
-  (n_fft 7680, 3072 bins, 256 frames, half-overlapping chunks, sign-flip averaging); about 10 min for the four scenes.
-- Stages (each cached in `<work_dir>`; `final_mix.py <stage> ...` reruns one): `scenes` (1920x816 picture and original
-  audio, the studio's edit) → `separate` (two passes; whisper finds no words left in the music) → `voices` (denoise with a
-  profile from each take's own quiet part, de-ess, compress, tone matched between people, level matched to the original
-  line, each span started where the actor starts and fitted to the actor's length within 0.83–1.18 after trimming long
-  pauses; report in `<work_dir>/voices.json`) → `mix` (music ducked 3 dB under voices; each scene turned as a whole so
-  our voices sit at the same level everywhere, since the four clips come from uploads up to 10 dB apart) → `film`
-  (-16 LUFS, peaks limited; only a few loud effects in S3 are touched).
-- Output at the repo root, git-ignored locally: `forrest-gump-aifu-edition.mp4` and `...-subtitles.mp4` (6:07, 1080p,
-  about 225 MB each), `.srt`, `...-telefon.mp4` (960x540 with subtitles, 28.5 MiB, fits a 30 MB message).
-- Checks run on the 2026-12-13 cut: 54 of the 56 pieces start on the actor's start (as recorded they were off by 0.36 s,
-  median); two start 0.2 s and 0.4 s later so that no two voices overlap (0.03 s left in one place); no word cut; whisper
-  reads 87 % of the script words from the finished mix (music in); each scene's picture and sound sit within one frame
-  of the timeline.
+  (n_fft 7680, 3072 bins, 256 frames, half-overlapping chunks, sign-flip averaging); about 10 min per film.
+- Stages (each cached in `<work_dir>`; `final_mix.py <stage> ...` reruns one):
+  - `scenes`: 1920x816 picture and original audio, the studio's edit.
+  - `separate`: two passes; whisper finds no words left in the music.
+  - `voices`: denoise with a profile from each take's own quiet part, de-ess, compress, tone matched between people,
+    level matched to the original line. Each span is cut out of its take in the middle of the pause before the next
+    one (the quietest 0.1 s stretch, so a short gap inside a phrase is not taken for a pause), started where the actor
+    starts and fitted to the actor's length within 0.80-1.18 after trimming long pauses. A line may start up to 0.4 s
+    later (off screen 0.8 s) so that no two voices overlap. Printed for checking: sound that no piece holds, a piece with
+    no speech. A take of short shouts whose words whisper put in the wrong place is set on its bursts of speech
+    (P1.08). Report in `<work_dir>/voices.json`.
+  - `mix`: music and effects ducked 3 dB under our voices, and up to 9 dB where they would come within 12 dB of the
+    voice in the speech band (300-4000 Hz). Our voices keep their level in the scenes' fades. Each scene is turned as a
+    whole so the voices sit at the same level everywhere (the clips come from uploads up to 10 dB apart).
+  - `film`: -16 LUFS, peaks limited under -1.5 dBTP (the sound is rebuilt on every run); title, cards and subtitles are
+    drawn with Pillow. Per project (`PROJECTS` in `final_mix.py`): title over the first shot or a card, and the music
+    under the title and the credits (scene, from, dB), taken where whisper hears no voice left in the music.
+- Output at the repo root, git-ignored locally (`.git/info/exclude`): `<name>.mp4`, `<name>-subtitles.mp4`, `<name>.srt`
+  and `<name>-telefon.mp4` (960x540 with subtitles, two-pass x264, under 30 MiB so it fits a phone message). Names:
+  `forrest-gump-aifu-edition` (6:07), `the-wild-robot-aifu-edition` (6:11), `kung-fu-panda-aifu-edition` (8:33).
+
+Checks on the 2026-12-15 cuts:
+
+| | Gump | Robot | Panda |
+|---|---|---|---|
+| Pieces (spans of lines) | 56 | 111 | 154 |
+| Start as recorded, off from the actor by (median); all now start with the actor | 0.36 s | 0.30 s | 0.40 s |
+| Started later so that voices don't overlap; overlap left | 2; 0.03 s once | 5; none | 13; none |
+| Speaking time with the music within 6 dB of the voice, worst scene | S3 11 % (19.6 % in the 12-13 cut) | R1 8 % | P4 3 % |
+| Script words whisper reads from the finished film, music in | 86 % (87 % for the 12-13 cut) | 82 % | 84 % |
+| Picture against sound, per scene | within 17 ms | within 13 ms | within 10 ms |
+| Loudness, true peak | -16.1 LUFS, -1.6 dBTP | -16.5 LUFS, -1.2 dBTP | -16.7 LUFS, -1.8 dBTP |
+
+Whisper's reading moves a few points from run to run (it reads Gump's S2 differently when the whole scene is given at
+once); short windows of the disputed stretch read the same in both Gump cuts. Robot's lowest scene, R3 (71 %), is mostly
+numbers and names whisper writes another way ("0 0 0 1", "bright bill"). Subtitles: no overlaps, each leaves by the
+middle of its scene's fade.
 
 ## Local development
 
