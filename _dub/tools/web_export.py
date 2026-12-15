@@ -14,7 +14,7 @@ sys.argv = ["build.py", CLIPS, os.path.join(OUT_DIR, "_build_tmp"), "/dev/null"]
 import build  # noqa: E402  (SCENES, seg_layout, to_out, events)
 
 FPS = build.FPS
-VW, VH = 960, 408
+VW, VH = build.TEXT.get("web_size", (960, 408))      # the studio's scene videos (16:9 clips: 960x540)
 
 
 def run(cmd):
@@ -26,7 +26,7 @@ def run(cmd):
 
 def graph(sc, length):
     xf = sc.get("xfade", [0.0] * len(sc["segs"]))
-    tail = f"crop={sc['crop']},scale={VW}:{VH}:flags=lanczos,setsar=1"
+    tail = build.pic_filter(sc, VW, VH)
     p = []
     for i, (a, b) in enumerate(sc["segs"]):
         p += build.seg_video(sc, i, tail)

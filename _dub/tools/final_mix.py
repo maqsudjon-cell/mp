@@ -105,7 +105,7 @@ def fit(x, n):
 def scene_graph(sc, length):
     """Same edit as web_export.graph (and so the same timeline as the takes' vt0), at 1920x816."""
     xf = sc.get("xfade", [0.0] * len(sc["segs"]))
-    tail = f"crop={sc['crop']},scale={PW}:{PH}:flags=lanczos,setsar=1"
+    tail = build.pic_filter(sc, PW, PH)
     p = []
     for i, (a, b) in enumerate(sc["segs"]):
         p += build.seg_video(sc, i, tail)

@@ -368,6 +368,14 @@ def render_card(img, name, dur):
          "-map", "[v]", "-map", "1:a", *ENC_V, *ENC_A, out])
     return out
 
+def pic_filter(sc, w, h):
+    """The scene's picture fitted to w x h. A film clip: cropped to its picture (sc["crop"], no black bars) and scaled.
+    A full-frame clip (no "crop", e.g. 16:9 TV animation): scaled whole, black at the sides or top and bottom."""
+    if sc.get("crop"):
+        return f"crop={sc['crop']},scale={w}:{h}:flags=lanczos,setsar=1"
+    return (f"scale={w}:{h}:force_original_aspect_ratio=decrease:force_divisible_by=2:flags=lanczos,"
+            f"pad={w}:{h}:(ow-iw)/2:(oh-ih)/2:black,setsar=1")
+
 def seg_video(sc, i, tail):
     """Filters for segment i's picture, ending in [v{i}]. sc["freeze"] lists (src_from, src_to) spans to cover with
     the frame just before them, e.g. a title card cut into a clip; the sound keeps playing."""
@@ -390,7 +398,7 @@ def seg_video(sc, i, tail):
 
 def scene_filters(sc, length):
     xf = sc.get("xfade", [0.0] * len(sc["segs"]))
-    vf_tail = f"crop={sc['crop']},scale=1280:{PIC_H}:flags=lanczos,setsar=1"
+    vf_tail = pic_filter(sc, 1280, PIC_H)
     parts = []
     for i, (a, b) in enumerate(sc["segs"]):
         parts += seg_video(sc, i, vf_tail)

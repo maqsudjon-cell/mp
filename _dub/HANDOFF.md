@@ -1,6 +1,7 @@
 # maqsudjon.com/dub: hand-off notes
 
-The dubbing studio for the AIFU speaking assignment. Three options; the group recorded all three (see Status):
+The dubbing studio for the AIFU speaking assignment. Four options; the group recorded the first three, the fourth is
+new (see Status):
 
 1. "Forrest Gump: AIFU Edition" (film): original English parody script, 52 lines, 4 scenes.
 2. "The Wild Robot: AIFU Edition" (multfilm): original English parody script, 71 lines, 3 scenes. Roz is a robot English
@@ -9,6 +10,11 @@ The dubbing studio for the AIFU speaking assignment. Three options; the group re
    4 scenes. Po wants English, not noodles; Oogway (the rector) names him the Dragon Warrior; the Five tell the legend of
    Tai Lung, the star student who wanted the answer key; at dinner Shifu brings the news; the answer key is blank.
    All the words are ours, only the timing follows the film's lip movements.
+4. "Rick and Morty: AIFU Edition" (multserial, five people: Jamshid joined, Omina is not in it): original English parody
+   script, 111 lines, 3 scenes. Tomorrow is the family's English speaking exam: dinner with English fortune cookies;
+   Rick's Meeseeks box, a tutor who does one English job and is gone (Summer wants top marks, Beth wants to think in
+   English, Jerry cannot say "three"); on exam day Rick turns himself into a pickle to skip it, and Beth takes his
+   antidote with her.
 
 The group records the script over film clips in the browser, then the final dub is mixed from the approved takes.
 Folders starting with `_` are not published by GitHub Pages, so this folder is repo-only.
@@ -17,17 +23,21 @@ Folders starting with `_` are not published by GitHub Pages, so this folder is r
 
 | Part | Where | Notes |
 |---|---|---|
-| Page | `dub/` (static, served at https://maqsudjon.com/dub/) | Vanilla JS. `noindex`, not in the sitemap. `data.js` (Gump), `data-robot.js` (robot) and `data-panda.js` (panda) are generated, do not edit by hand. A switch at the top picks the option; `?p=gump` / `?p=robot` / `?p=panda` links straight to one, the last choice is kept in localStorage `dub.project`. The chosen name (`dub.person`) is kept across options: in an option without that person (Omina in 1 and 2) the page says which options have her lines. |
-| API | `_dub/worker/` → Cloudflare Worker `aifu-dub`, https://aifu-dub.maqsudjon-polatov.workers.dev | Free plan. KV `MEDIA` (id `d03a8798196d4872b09d938846b383e6`): `video/S1..S4` (Gump), `video/R1..R3` (robot) and `video/P1..P4` (panda) scene videos, `take/<id>` WAV takes. D1 `aifu-dub`: table `takes` (see `schema.sql`). Robot takes are stored with an `R` before the line id (`R1.01`), panda takes with a `P` (`P1.01`), so the scripts never share a line. |
+| Page | `dub/` (static, served at https://maqsudjon.com/dub/) | Vanilla JS. `noindex`, not in the sitemap. `data.js` (Gump), `data-robot.js` (robot), `data-panda.js` (panda) and `data-rick.js` (rick) are generated, do not edit by hand. A switch at the top picks the option; `?p=gump` / `?p=robot` / `?p=panda` / `?p=rick` links straight to one, the last choice is kept in localStorage `dub.project`, and a first visit opens the newest option. The chosen name (`dub.person`) is kept across options: in an option without that person (Omina in 1, 2 and 4; Jamshid in 1 to 3) the page says which options have their lines. Rick's scene videos are 16:9 (`[data-proj="rick"] .st-vid` in `app.css`), the others 2.35:1. |
+| API | `_dub/worker/` → Cloudflare Worker `aifu-dub`, https://aifu-dub.maqsudjon-polatov.workers.dev | Free plan. KV `MEDIA` (id `d03a8798196d4872b09d938846b383e6`): `video/S1..S4` (Gump), `video/R1..R3` (robot), `video/P1..P4` (panda) and `video/M1..M3` (rick) scene videos, `take/<id>` WAV takes. D1 `aifu-dub`: table `takes` (see `schema.sql`). Robot takes are stored with an `R` before the line id (`R1.01`), panda takes with a `P` (`P1.01`), rick takes with an `M` (`M1.01`), so the scripts never share a line. |
 | Group code | Worker secret `DUB_CODE` | Every route but `/api/health` needs it in `X-Dub-Key`. The owner has it. Change: `npx wrangler secret put DUB_CODE`. |
-| Tools | `_dub/tools/` | `build.py`: the rehearsal-video builder, with the Gump script v2 and line timings (`SCENES`). `robot.py` / `panda.py`: the robot and panda scripts, roles and card texts; every tool runs on them with `DUB_PROJECT=robot` / `DUB_PROJECT=panda`. `web_export.py`: clean scene videos + `scenes.json`. `make_data.py <project>`: writes the page data and holds each option's `cast` (who says which role). `transcribe.py`: faster-whisper word timings. `pull_takes.py`, `final_mix.py`, `separate.py`: the final films (see "Final films"). `program.py`: the three films joined into one class film (see "Class film"). |
+| Tools | `_dub/tools/` | `build.py`: the rehearsal-video builder, with the Gump script v2 and line timings (`SCENES`). `robot.py` / `panda.py` / `rick.py`: the robot, panda and rick scripts, roles and card texts; every tool runs on them with `DUB_PROJECT=robot` / `panda` / `rick`. `web_export.py`: clean scene videos + `scenes.json`. `make_data.py <project>`: writes the page data and holds each option's `cast` (who says which role). `transcribe.py`: faster-whisper word timings. `pull_takes.py`, `final_mix.py`, `separate.py`: the final films (see "Final films"). `program.py`: the three films joined into one class film (see "Class film"). |
 
 Cast (in `make_data.py`), Gump: Maqsudjon = Forrest (narrator); Mubina = Young Forrest; Jasmina = Jenny + bus driver;
 Javohir = Bubba + bus boys + bullies. Robot: Jasmina = Roz (21 lines); Mubina = Pinktail + weasel 3 (15);
 Maqsudjon = Fink + possum kid 2, weasel 2, animal 2 (18); Javohir = Brightbill + possum kid 1, weasel 1, beaver, squirrel,
 animal 1 (17). Panda (5 people): Maqsudjon = Po (31 lines); Javohir = Shifu + Tai Lung (18); Jasmina = Tigress (14);
 Mubina = Viper + Mantis + Crane (15); Omina = Oogway + Mr. Ping + Monkey (18). Omina's colour is `#c7a4ff`.
-The colours in `robot.py` / `panda.py` `ROLE` follow the same people. Moving a role only needs `make_data.py` → the page
+Rick and Morty (5 people, the owner's cast): Maqsudjon = Rick (32 lines); Javohir = Morty + Meeseeks: Rick's first one,
+the friend at golf, two at home (23); Jasmina = Beth + Summer's Meeseeks, two at home (21); Mubina = Summer + Beth's and
+Jerry's Meeseeks (19); Jamshid = Jerry + the principal + the waiter (16). Jamshid's colour is `#b6e35c`. The Meeseeks
+are three roles (`X1`, `X2`, `X3`), one per person who voices them; the subtitle colour shows who.
+The colours in `robot.py` / `panda.py` / `rick.py` `ROLE` follow the same people. Moving a role only needs `make_data.py` → the page
 data; takes stay attached to line ids.
 
 ## Deploy
@@ -37,9 +47,9 @@ data; takes stay attached to line ids.
 - Worker: `cd _dub/worker && npx wrangler deploy` (account id is in `wrangler.toml`).
 - Scene videos (only if the edit changes): `[DUB_PROJECT=robot] python3 -I _dub/tools/web_export.py <clips_dir> <out_dir>`, then for each scene
   `npx wrangler kv key put video/S1 --namespace-id d03a8798196d4872b09d938846b383e6 --path S1.mp4 --metadata '{"size":<bytes>}' --remote`
-  (robot: `video/R1..R3`, panda: `video/P1..P4`), bump that project's `version` in `make_data.py` (it is the browser cache key) and
+  (robot: `video/R1..R3`, panda: `video/P1..P4`, rick: `video/M1..M3`), bump that project's `version` in `make_data.py` (it is the browser cache key) and
   regenerate the data: `python3 -I _dub/tools/make_data.py gump <out_dir>/scenes.json dub/data.js`, `... robot ... dub/data-robot.js`
-  or `... panda ... dub/data-panda.js`.
+  or `... panda ... dub/data-panda.js` or `... rick ... dub/data-rick.js`.
 
 ## How a take is stored
 
@@ -78,13 +88,25 @@ P3 `0_1NU60qHWs` (dinner) 0–150.70 (end card from 151.1); P4 `rHvCQEr_ETk` (th
 Downloaded, not used: `STqJ_Up4iFg` (the dream, Po's narration only). The file `-AU9Qov6-JI.mp4` starts with a dash:
 use `./-AU9Qov6-JI.mp4` on the command line.
 
+Rick and Morty, in `clips/rick/` (file names are the YouTube ids), official Adult Swim clips: 1920x1080, full 16:9 frames
+with no letterbox, so the scenes have no `crop` and `build.pic_filter` fits them whole (black at the sides in the 2.35:1
+rehearsal picture, 960x540 scene videos for the studio). The small "[adult swim]" mark in the corner stays.
+M1 `L3q36R0eS00` (dinner, the cold open of S6E5) 0-66.45 (a subscribe card from 66.53);
+M2 `l5wvqKcqL7c` (Meeseeks) 0-19.95 + 34.33-55.19 + 66.33-176.78, hard cuts at shot changes: the parts left out are a
+montage of other episodes, and after 176.8 the clip turns violent;
+M3 `_gRnvDRFYN4` (Pickle Rick) 3.55-190.17 (a "RATED TV-MA" badge covers the first 3.3 s; after 190.2 the clip goes on
+with scenes we leave out). Downloaded, checked and deleted: `5yoH5G2SQbg`, `CWO5skS1MjQ`, `GnZlxQtUDLk`, `KQfJSSFfsek`,
+`ah_WSxzN8v4`, `eAYmNMZkWlU` (crude, too few of the family, or the same Meeseeks scene).
+
 ## Rehearsal video (local only, not in git)
 
 Original audio with our lines as subtitles, title cards per scene: Gump 6:20 (`forrest-gump-aifu-mashq*.mp4`), robot 6:16
-(`the-wild-robot-aifu-mashq*.mp4`), panda 8:41 (`kung-fu-panda-aifu-mashq*.mp4`); at the repo root, git-ignored locally. The owner shares the 480p phone copies with the group.
+(`the-wild-robot-aifu-mashq*.mp4`), panda 8:41 (`kung-fu-panda-aifu-mashq*.mp4`), rick 7:05
+(`rick-and-morty-aifu-mashq*.mp4`); at the repo root, git-ignored locally. The owner shares the 480p phone copies with the group.
 `[DUB_PROJECT=robot] python3 -I _dub/tools/build.py <clips_dir> <work_dir> <out.mp4>` (needs Pillow). `<work_dir>` caches every
 piece as `.mkv`: delete one piece (e.g. `card_outro.mkv`) to re-render only that piece; use a separate `<work_dir>` per project.
-Phone copy: two-pass x264 `-b:v 520k`, `scale=854:480`, AAC 96k, `+faststart`.
+Phone copy: two-pass x264 `-b:v 520k`, `scale=854:480`, AAC 96k, `+faststart`; a lower video rate for a longer video so
+it stays under 30 MiB (rick: 440k).
 
 ## Status
 
@@ -103,8 +125,17 @@ Phone copy: two-pass x264 `-b:v 520k`, `scale=854:480`, AAC 96k, `+faststart`.
   the group hands in is their call.
 - 2026-12-15: the group shows all three in class: the three films joined into one film with an opening and a closing
   card (`program.py`, see "Class film"); the owner has the files.
-- Next: only if the group asks for changes (a line re-recorded: pull the takes again, delete
-  `<work_dir>/_voices_tmp/<line>*` (line id without the R/P) and rerun from `voices`).
+- 2026-12-15: option 4, Rick and Morty, added for five people: Jamshid joined, Omina is not in it. The owner chose
+  Rick (Maqsudjon) and Morty (Javohir); the rest of the cast is above. Script, rehearsal video, scene videos `M1..M3`
+  in KV, the worker (accepts `M` line and video ids) and the page are live; a test take of `M1.04` went through the
+  local worker end to end. The group records next.
+- Next for Rick and Morty, once every line is recorded: the final film. `final_mix.py` needs a `rick` entry in
+  `PROJECTS` (title card, music beds taken where whisper hears no voice, footage line "Rick and Morty, Adult Swim")
+  and a 16:9 layout: the films so far are 2.35:1 pictures (`PW, PH = 1920, 816`) with subtitles in the black bar
+  below, while these clips are full 16:9 frames, so the picture should fill 1920x1080 with the subtitles drawn over
+  it (with an outline). `program.py` may take it as a fourth film if the group shows all four.
+- Next for the other three: only if the group asks for changes (a line re-recorded: pull the takes again, delete
+  `<work_dir>/_voices_tmp/<line>*` (line id without the R/P/M) and rerun from `voices`).
 
 ## Final films
 
