@@ -20,7 +20,7 @@ Folders starting with `_` are not published by GitHub Pages, so this folder is r
 | Page | `dub/` (static, served at https://maqsudjon.com/dub/) | Vanilla JS. `noindex`, not in the sitemap. `data.js` (Gump), `data-robot.js` (robot) and `data-panda.js` (panda) are generated, do not edit by hand. A switch at the top picks the option; `?p=gump` / `?p=robot` / `?p=panda` links straight to one, the last choice is kept in localStorage `dub.project`. The chosen name (`dub.person`) is kept across options: in an option without that person (Omina in 1 and 2) the page says which options have her lines. |
 | API | `_dub/worker/` → Cloudflare Worker `aifu-dub`, https://aifu-dub.maqsudjon-polatov.workers.dev | Free plan. KV `MEDIA` (id `d03a8798196d4872b09d938846b383e6`): `video/S1..S4` (Gump), `video/R1..R3` (robot) and `video/P1..P4` (panda) scene videos, `take/<id>` WAV takes. D1 `aifu-dub`: table `takes` (see `schema.sql`). Robot takes are stored with an `R` before the line id (`R1.01`), panda takes with a `P` (`P1.01`), so the scripts never share a line. |
 | Group code | Worker secret `DUB_CODE` | Every route but `/api/health` needs it in `X-Dub-Key`. The owner has it. Change: `npx wrangler secret put DUB_CODE`. |
-| Tools | `_dub/tools/` | `build.py`: the rehearsal-video builder, with the Gump script v2 and line timings (`SCENES`). `robot.py` / `panda.py`: the robot and panda scripts, roles and card texts; every tool runs on them with `DUB_PROJECT=robot` / `DUB_PROJECT=panda`. `web_export.py`: clean scene videos + `scenes.json`. `make_data.py <project>`: writes the page data and holds each option's `cast` (who says which role). `transcribe.py`: faster-whisper word timings. `pull_takes.py`, `final_mix.py`, `separate.py`: the final films (see "Final films"). |
+| Tools | `_dub/tools/` | `build.py`: the rehearsal-video builder, with the Gump script v2 and line timings (`SCENES`). `robot.py` / `panda.py`: the robot and panda scripts, roles and card texts; every tool runs on them with `DUB_PROJECT=robot` / `DUB_PROJECT=panda`. `web_export.py`: clean scene videos + `scenes.json`. `make_data.py <project>`: writes the page data and holds each option's `cast` (who says which role). `transcribe.py`: faster-whisper word timings. `pull_takes.py`, `final_mix.py`, `separate.py`: the final films (see "Final films"). `program.py`: the three films joined into one class film (see "Class film"). |
 
 Cast (in `make_data.py`), Gump: Maqsudjon = Forrest (narrator); Mubina = Young Forrest; Jasmina = Jenny + bus driver;
 Javohir = Bubba + bus boys + bullies. Robot: Jasmina = Roz (21 lines); Mubina = Pinktail + weasel 3 (15);
@@ -101,6 +101,8 @@ Phone copy: two-pass x264 `-b:v 520k`, `scale=854:480`, AAC 96k, `+faststart`.
   it (Omina only in Panda). Final films made for both. Gump was remade with the same, better mix (the music ducks deeper
   where it would cover words); the 2026-12-13 Gump files are kept next to it with that date in their names. Which film
   the group hands in is their call.
+- 2026-12-15: the group shows all three in class: the three films joined into one film with an opening and a closing
+  card (`program.py`, see "Class film"); the owner has the files.
 - Next: only if the group asks for changes (a line re-recorded: pull the takes again, delete
   `<work_dir>/_voices_tmp/<line>*` (line id without the R/P) and rerun from `voices`).
 
@@ -162,6 +164,41 @@ Whisper's reading moves a few points from run to run (it reads Gump's S2 differe
 once); short windows of the disputed stretch read the same in both Gump cuts. Robot's lowest scene, R3 (71 %), is mostly
 numbers and names whisper writes another way ("0 0 0 1", "bright bill"). Subtitles: no overlaps, each leaves by the
 middle of its scene's fade.
+
+## Class film (all three in one)
+
+The three films in a row, to show in class: an opening card ("AIFU Edition", the three films, the course), Forrest Gump,
+The Wild Robot, Kung Fu Panda, then a closing card ("Thank you for watching!", the five names, the footage of all three
+films). 20:53, 1080p, a chapter per film.
+
+```bash
+python -I _dub/tools/program.py . clips <gump_work_dir> <robot_work_dir> <panda_work_dir>
+```
+
+- Made from the finished films, so rerun it after any film is remade. The picture comes from `<name>.mp4` and
+  `<name>-subtitles.mp4`, the sound from each `<work_dir>/film/film_audio.wav` (not the mp4's AAC). Every piece is cut
+  to whole frames (2002 samples per frame), so each scene keeps its film's sync.
+- Each film runs up to its cast card. Gump's and Robot's cast card is held 2 s and fades out, then 1 s of black before
+  the next film's own opening. Each film's last card (the footage credit) is left out, because the closing card names
+  all three films.
+- Panda's cast card dissolves into the closing card. Panda's credits music keeps playing under it: a longer cut of the
+  same stem at the film's level, lined up on the film's own (the film's limiter delays its sound 3 ms).
+- Opening card music: Gump's running theme (S3 from 72 s), held tones only, at the level of the films' title beds.
+- Output at the repo root, git-ignored locally:
+  - `aifu-edition-3-films.mp4`
+  - `aifu-edition-3-films-subtitles.mp4` (the one for class)
+  - `aifu-edition-3-films.srt` (272 subtitles)
+  - `aifu-edition-3-films-preview.mp4` (87 s, 960x540, 7 MiB for a phone message): the opening, the two joins and the
+    ending.
+
+Checks on the 2026-12-15 build:
+
+- Each cut lands on a clean cast card: 0.01-0.04 of 255 from it, while the last card is 6-8 away.
+- The longer Panda music matches the film's own to -77 dB.
+- Every scene's sound is where its film has it (0.0 ms). Its picture is off by the same few ms as in its film (within
+  17 ms).
+- -16.5 LUFS, -1.3 dBTP, LRA 11. No clicks at the joins.
+- Subtitles appear only in the `-subtitles` file.
 
 ## Local development
 
