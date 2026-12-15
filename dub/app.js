@@ -1,6 +1,8 @@
-/* Dubbing studio for the AIFU speaking project (maqsudjon.com/dub). Three options the group chooses from:
-   1. Forrest Gump (film), 2. The Wild Robot (multfilm), 3. Kung Fu Panda (multfilm, five people).
-   Data: data.js, data-robot.js, data-panda.js (window.DUB_PROJECTS), picked by ?p= or the last choice.
+/* Dubbing studio for the AIFU speaking project (maqsudjon.com/dub). Four options, each recorded by the group:
+   1. Forrest Gump (film), 2. The Wild Robot (multfilm), 3. Kung Fu Panda (multfilm, five people),
+   4. Rick and Morty (multserial, five people with Jamshid).
+   Data: data.js, data-robot.js, data-panda.js, data-rick.js (window.DUB_PROJECTS), picked by ?p= or the last
+   choice; a first visit opens the newest option.
    The chosen name is kept across options; an option without that person shows where they have lines.
    API: _dub/worker (Cloudflare). No build step. */
 (() => {
@@ -12,7 +14,7 @@
   const QS = new URLSearchParams(location.search);
   const ALL = window.DUB_PROJECTS || {};
   const ORDER = Object.keys(ALL).sort((a, b) => ALL[a].option - ALL[b].option);
-  const PID = ALL[QS.get("p")] ? QS.get("p") : ALL[LS.get("dub.project")] ? LS.get("dub.project") : ORDER[0];
+  const PID = ALL[QS.get("p")] ? QS.get("p") : ALL[LS.get("dub.project")] ? LS.get("dub.project") : ORDER[ORDER.length - 1];
   LS.set("dub.project", PID);
   const D = ALL[PID];
   const PFX = D.prefix || ""; // takes of this project are stored as PFX + line id
@@ -200,7 +202,7 @@
       <h1>${esc(D.title)}</h1>
       <p class="ed">${esc(D.edition)}</p>
       <p class="lead">${esc(D.about)}</p>
-      <p class="lead small">Dublyaj studiyasi: har kim o‘z gaplarini shu yerda, videoga qarab yozadi.${ORDER.length > 1 ? ` ${COUNT[ORDER.length] || ORDER.length} variant bor: ${ORDER.length === 2 ? "ikkalasini" : "hammasini"} ko‘rib, guruh bilan bittasini tanlaymiz.` : ""}</p>
+      <p class="lead small">Dublyaj studiyasi: har kim o‘z gaplarini shu yerda, videoga qarab yozadi.${ORDER.length > 1 ? ` ${COUNT[ORDER.length] || ORDER.length} variant bor: har birini guruh bo‘lib yozamiz.` : ""}</p>
       ${st.loaded ? progHTML(doneCount(LINES), total, segs) : ""}
     </section>
     ${absentHTML()}

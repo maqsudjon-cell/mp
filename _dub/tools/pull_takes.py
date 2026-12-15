@@ -1,7 +1,7 @@
 """Pull the newest approved take of every line of one project, for final_mix.py: <out_dir>/<line>.wav + takes.json
-({line: take row}, with vt0). Takes of robot and panda lines are named R1.01 / P1.01; Gump's have no prefix.
+({line: take row}, with vt0). Takes of robot, panda and rick lines are named R1.01 / P1.01 / M1.01; Gump's have no prefix.
 
-    DUB_KEY=<group code> python3 -I pull_takes.py gump|robot|panda <out_dir>
+    DUB_KEY=<group code> python3 -I pull_takes.py gump|robot|panda|rick <out_dir>
 
 Uses the studio API with the group code (the same as the page); the wrangler D1/KV commands in HANDOFF.md do the
 same with the owner's Cloudflare login. Every take is checked: 16-bit mono 48 kHz WAV, the size and length the
@@ -19,8 +19,8 @@ project, out = sys.argv[1], sys.argv[2]
 key = os.environ.get("DUB_KEY", "").strip()
 if not key:
     sys.exit("set DUB_KEY to the group code")
-mine = {"gump": lambda l: not l.startswith(("R", "P")), "robot": lambda l: l.startswith("R"),
-        "panda": lambda l: l.startswith("P")}[project]
+mine = {"gump": lambda l: not l.startswith(("R", "P", "M")), "robot": lambda l: l.startswith("R"),
+        "panda": lambda l: l.startswith("P"), "rick": lambda l: l.startswith("M")}[project]
 
 
 def get(url):

@@ -228,7 +228,7 @@ details li { margin: 6px 0; }
 .proj button.on { border-color: var(--gold); background: linear-gradient(180deg, var(--panel2), var(--panel)); color: var(--gold); }
 .proj button.on img { opacity: 1; }
 .proj button:active { transform: scale(.99); }
-@media (max-width: 560px) { .proj { gap: 6px; } .proj button { padding: 9px 10px; gap: 8px; } .proj button img { display: none; }
+@media (max-width: 560px) { .proj { grid-template-columns: 1fr 1fr; gap: 6px; } .proj button { padding: 9px 10px; gap: 8px; } .proj button img { display: none; }
   .proj button b { white-space: normal; font-size: 14px; line-height: 1.2; } }
 .banner.note { margin: 0 0 4px; border-style: solid; border-color: var(--line); background: var(--panel); }
 .linkish { font: inherit; font-weight: 700; color: var(--gold); background: none; border: 0; padding: 0; cursor: pointer;
@@ -246,3 +246,12 @@ details li { margin: 6px 0; }
 [data-proj="panda"] .top { background: rgba(16, 10, 9, .88); }
 [data-proj="panda"] .tabs { background: rgba(16, 10, 9, .92); }
 [data-proj="panda"] .hero img { filter: drop-shadow(0 6px 18px rgba(255, 150, 110, .22)); }
+
+/* 4-variant, Rick and Morty: night blue-green and portal green; its scene videos are 16:9, kept short enough on a
+   wide screen that the line under the video stays in view */
+[data-proj="rick"] { --bg: #080c0e; --panel: #0f1517; --panel2: #151d1f; --line: #24302f; }
+[data-proj="rick"] .top { background: rgba(8, 12, 14, .88); }
+[data-proj="rick"] .tabs { background: rgba(8, 12, 14, .92); }
+[data-proj="rick"] .hero img { filter: drop-shadow(0 6px 18px rgba(151, 206, 76, .30)); }
+[data-proj="rick"] .st-vid { aspect-ratio: 16 / 9; max-width: min(960px, 103vh); }
+@supports not (aspect-ratio: 1) { [data-proj="rick"] .st-vid { padding-top: 56.25%; } }
