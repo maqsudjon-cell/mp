@@ -1,0 +1,20 @@
+# API for maqsudjon.com/dub/ad (the owner's own lines, see src/index.js). Deploy: cd _dub/ad-worker && npx wrangler deploy
+# Secret: AD_CODE (his code), set with `npx wrangler secret put AD_CODE`. Files and words are uploaded by publish.py of
+# the private repository dub-ads, never from here.
+name = "aifu-dub-ad"
+main = "src/index.js"
+compatibility_date = "2026-09-01"
+account_id = "4557ad9d1cfdab71d52e76505eafa31c"
+workers_dev = true
+
+[vars]
+ALLOWED_ORIGINS = "https://maqsudjon.com,https://www.maqsudjon.com"
+
+[[kv_namespaces]]
+binding = "MEDIA"
+id = "cb9301df5fe243528ac1d820f9c19956"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "aifu-dub-ad"
+database_id = "aafe8f88-60cf-41b3-8c8b-2563051e2527"
