@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#0c0b0a">
+<title>ad</title>
+<link rel="icon" href="tv.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../app.css?v=4">
+<link rel="stylesheet" href="ad.css?v=1">
+</head>
+<body>
+<div class="bars" aria-hidden="true"></div>
+<header class="top">
+  <button class="brand" type="button" data-act="home" aria-label="Boş sahifa"><img src="tv.svg" alt="" width="22" height="22"><span><b>ad</b> · reklama tanaffusi</span></button>
+  <div class="top-r" id="topR"></div>
+</header>
+
+<main id="view" aria-live="polite"></main>
+
+<section class="stage" id="stage" hidden aria-modal="true" role="dialog" aria-label="Yoziş oynasi">
+  <div class="st-top">
+    <button class="icon" type="button" data-act="close" aria-label="Yopiş">✕</button>
+    <button class="icon" type="button" data-act="prev" id="stPrev" aria-label="Oldingi">‹</button>
+    <div class="ttl" id="stTitle"></div>
+    <button class="icon" type="button" data-act="next" id="stNext" aria-label="Keyingi">›</button>
+  </div>
+  <div class="st-vid">
+    <video id="stv" playsinline webkit-playsinline muted preload="auto"></video>
+    <div class="st-count" id="stCount"></div>
+    <div class="st-rec" id="stRec" hidden><i></i>REC <span id="stRecT">0:00</span></div>
+    <div class="st-tag" id="stTag"></div>
+    <div class="st-load" id="stLoad" hidden><div><div class="spin"></div><p id="stLoadT">Yuklanmoqda…</p></div></div>
+  </div>
+  <div class="meter" id="stMeter" hidden><i></i></div>
+  <div class="st-body" id="stBody"></div>
+</section>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script src="ad.js?v=1"></script>
+</body>
+</html>

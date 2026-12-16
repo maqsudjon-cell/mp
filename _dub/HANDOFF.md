@@ -129,6 +129,8 @@ it stays under 30 MiB (rick: 440k).
   Rick (Maqsudjon) and Morty (Javohir); the rest of the cast is above. Script, rehearsal video, scene videos `M1..M3`
   in KV, the worker (accepts `M` line and video ids) and the page are live; a test take of `M1.04` went through the
   local worker end to end. The group records next.
+- 2026-12-16: the owner's own room added at `dub/ad/` (see "The owner's own room"). The group's page got one small link
+  to it; its code, worker, KV and D1 were not touched.
 - Next for Rick and Morty, once every line is recorded: the final film. `final_mix.py` needs a `rick` entry in
   `PROJECTS` (title card, music beds taken where whisper hears no voice, footage line "Rick and Morty, Adult Swim")
   and a 16:9 layout: the films so far are 2.35:1 pictures (`PW, PH = 1920, 816`) with subtitles in the black bar
@@ -230,6 +232,26 @@ Checks on the 2026-12-15 build:
   17 ms).
 - -16.5 LUFS, -1.3 dBTP, LRA 11. No clicks at the joins.
 - Subtitles appear only in the `-subtitles` file.
+
+## The owner's own room (dub/ad)
+
+https://maqsudjon.com/dub/ad/ is a second, separate studio: short interludes for the class film that only the owner records.
+It opens with his own code, and without it the page shows nothing: the words, the pictures and the sound come from its
+API. What the interludes are is a surprise for the class, so their texts and sources are not in this public repository but
+in the private one, `maqsudjon-cell/dub-ads` (on the Mac: `~/Downloads/dub-ads`; its README says how to change them, how
+to make the final mix and how to cut them into the class film).
+
+| Part | Where |
+|---|---|
+| Page | `dub/ad/` (`index.html`, `ad.js`, `ad.css`). Uses `dub/app.css` and `dub/rec-worklet.js`; nothing else is shared with the group's studio. Its own localStorage keys (`dubad.*`) and cache (`dubad-media-v1`). Bump `?v=` in its `index.html` when a file changes. |
+| API | `_dub/ad-worker/` → Worker `aifu-dub-ad`, its own KV (`aifu-dub-ad-media`) and D1 (`aifu-dub-ad`). Deploy: `cd _dub/ad-worker && npx wrangler deploy`. |
+| Code | Worker secret `AD_CODE`; the owner has it, and `~/Downloads/dub-ads/.code` on his Mac. Not the group code. |
+
+Local run: `.dev.vars` in `_dub/ad-worker` with `AD_CODE="test-code-1234"` and `ALLOWED_ORIGINS="http://127.0.0.1:8010"`,
+`wrangler dev --local --port 8788`, then http://127.0.0.1:8010/dub/ad/?api=http://127.0.0.1:8788&fakemic=1.
+
+Order for the class: every film finished → `program.py` joins them → the interludes are cut into that joined film
+(`final.py insert` in the private repository; it finds its places by the subtitles, so `.srt` files matter).
 
 ## Local development
 
