@@ -1,16 +1,17 @@
-"""One film for the class: the three AIFU Edition films in a row (Forrest Gump, The Wild Robot, Kung Fu Panda), with
-an opening card for the whole programme and a closing card for the whole group.
+"""One film for the class: the four AIFU Edition films in a row (Forrest Gump, The Wild Robot, Kung Fu Panda, Rick and
+Morty), with an opening card for the whole programme and a closing card for the whole group.
 
-    python -I program.py <out_dir> <clips_root> <gump_work> <robot_work> <panda_work>
+    python -I program.py <out_dir> <clips_root> <gump_work> <robot_work> <panda_work> <rick_work>
 
 Made from the finished films (run final_mix.py ... film for each first). Each film's picture comes from
 <out_dir>/<name>.mp4 (and -subtitles.mp4) up to its cast card, which is held and faded out; the film's last card (the
-footage credit) is left out, since the closing card names all three films. The sound comes from each film's own
+footage credit) is left out, since the closing card names the footage of all four. The sound comes from each film's own
 <work>/film/film_audio.wav, not from the mp4's AAC, so it is encoded only once. Under the opening card: Gump's running
-theme (S3 from 72 s, not the stretch its credits use). Under the closing card, Panda's credits music goes on without a
-break, made longer from the same stem at the film's own level.
-Writes <out_dir>/aifu-edition-3-films.mp4 and -subtitles.mp4 (1080p, a chapter per film), .srt, and -preview.mp4 (the
-opening and the joins between films, 960x540, small enough for a phone message).
+theme (S3 from 72 s, not the stretch its credits use). Under the closing card, the last film's credits music goes on
+without a break, made longer from the same stem at the film's own level.
+Writes <out_dir>/aifu-edition-4-films.mp4 and -subtitles.mp4 (1080p, a chapter per film), .srt, and -preview.mp4 (the
+opening and the joins between films, 960x540, small enough for a phone message); the programme's sound before AAC is
+<rick_work>/program/program_audio.wav (the ad breaks are cut in from it: dub-ads, final.py insert --sound).
 
 Internal step, one per film (final_mix.py is set up for one project per process):
     python -I program.py bed <project> <clips_dir> <work_dir> <out.wav> <length_s> none|credits|<scene>:<from_s>:<dB>
@@ -29,20 +30,22 @@ import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 FPS, FR = "24000/1001", 24000 / 1001
 SR, SPF = 48000, 2002                # audio samples per video frame (48000 * 1001 / 24000)
-NAME = "aifu-edition-3-films"
-FILMS = [("gump", "forrest-gump-aifu-edition", "Forrest Gump"),
-         ("robot", "the-wild-robot-aifu-edition", "The Wild Robot"),
-         ("panda", "kung-fu-panda-aifu-edition", "Kung Fu Panda")]
+NAME = "aifu-edition-4-films"
+FILMS = [("gump", "forrest-gump-aifu-edition", "Forrest Gump"),          # (project, file name, title); clips in
+         ("robot", "the-wild-robot-aifu-edition", "The Wild Robot"),    # <clips_root>/<project> (Gump: <clips_root>)
+         ("panda", "kung-fu-panda-aifu-edition", "Kung Fu Panda"),
+         ("rick", "rick-and-morty-aifu-edition", "Rick and Morty")]
 FOOTAGE = ["Forrest Gump (1994), Paramount Pictures",
            "The Wild Robot (2024), DreamWorks Animation / Universal Pictures",
-           "Kung Fu Panda (2008), DreamWorks Animation / Paramount Pictures"]
-GROUP = ["Maqsudjon", "Mubina", "Jasmina", "Javohir", "Omina"]
+           "Kung Fu Panda (2008), DreamWorks Animation / Paramount Pictures",
+           "Rick and Morty, Adult Swim"]
+GROUP = ["Maqsudjon", "Mubina", "Jasmina", "Javohir", "Omina", "Jamshid"]
 INTRO = 7.0                          # opening card, s: fades in 1.0 s, out 1.2 s
 INTRO_BED = "S3:72.0:-32"            # Gump's running theme; -32 dB like the films' title beds
 CARD_A_END = 5.7                     # in each film the cast card starts dissolving into the last card this long
                                      # after the credits start (final_mix CARD_A - CARD_X)
 HOLD, FADE, GAP = 2.0, 1.5, 1.0      # cast card held this much longer, the last FADE s fading out; black between films
-CLOSE, CLOSE_X = 11.5, 0.8           # closing card (with its dissolve in from Panda's cast card), fades out 1.5 s
+CLOSE, CLOSE_X = 11.5, 0.8           # closing card (with its dissolve in from the last film's cast card), out in 1.5 s
 
 
 def run(cmd):
@@ -97,6 +100,7 @@ def cards(clips, tmp):
     sys.path.insert(0, HERE)
     import build
     import panda
+    import rick
     import robot
     from PIL import Image, ImageDraw, ImageFilter
     W, H = 1920, 1080
@@ -110,46 +114,52 @@ def cards(clips, tmp):
         return Image.composite(Image.new("RGB", (W, H), warm), im, glow.filter(ImageFilter.GaussianBlur(240))).convert("RGBA")
 
     def badge(k, box_w, box_h):
-        """The film's icon (feather, leaf, peach) drawn large, cropped to what is drawn and fitted in a box, so the
-        three look the same size side by side."""
-        ic = [lambda s: build.feather(s, -14), lambda s: robot.leaf(s, -18), lambda s: panda.peach(s, -18)][k](600)
+        """The film's icon (feather, leaf, peach, portal) drawn large, cropped to what is drawn and fitted in a box, so
+        they look the same size side by side."""
+        ic = [lambda s: build.feather(s, -14), lambda s: robot.leaf(s, -18), lambda s: panda.peach(s, -18),
+              lambda s: rick.portal(s, -18)][k](600)
         ic = ic.crop(ic.getchannel("A").getbbox())
         f = min(box_w / ic.width, box_h / ic.height)
         return ic.resize((round(ic.width * f), round(ic.height * f)), Image.LANCZOS)
 
-    # opening: the programme's title, the three films with their icons, the course
+    # opening: the programme's title, the films with their icons, the course
+    nf = len(FILMS)
     im = bg()
     d = ImageDraw.Draw(im)
     d.text((W / 2, 190), "AIFU Edition", font=build.at(124, 3), fill=white, anchor="ma")
-    build.spaced(d, (W / 2, 362), "THREE FILMS, DUBBED IN ENGLISH BY OUR GROUP", build.av(30, 2), gold, 8,
-                 anchor_center=True)
+    build.spaced(d, (W / 2, 362), f"{['', '', 'TWO', 'THREE', 'FOUR'][nf]} FILMS, DUBBED IN ENGLISH BY OUR GROUP",
+                 build.av(30, 2), gold, 8, anchor_center=True)
+    step = 540 if nf <= 3 else 445
     for k, (_, _, title) in enumerate(FILMS):
-        x = W / 2 + (k - 1) * 540
+        x = W / 2 + (k - (nf - 1) / 2) * step
         ic = badge(k, 190, 100)
         im.alpha_composite(ic, (int(x - ic.width / 2), int(545 - ic.height / 2)))
-        d.text((x, 630), title, font=build.at(52, 3), fill=white, anchor="ma")
+        d.text((x, 630), title, font=build.at(52 if nf <= 3 else 46, 3), fill=white, anchor="ma")
     build.spaced(d, (W / 2, 845), "AIFU  ·  ENGLISH PHILOLOGY  ·  SPEAKING  ·  2026", build.av(28, 2), gold, 6,
                  anchor_center=True)
     opening = os.path.join(tmp, "opening.png")
     im.convert("RGB").save(opening)
 
-    # closing: thanks, the whole group, the footage of all three films, the course
+    # closing: thanks, the whole group, the footage of all the films, the course
     im = bg()
     d = ImageDraw.Draw(im)
-    for k in range(3):
+    up = 0 if nf <= 3 else 30          # four footage lines: everything above them a little higher
+    for k in range(nf):
         ic = badge(k, 112, 60)
-        im.alpha_composite(ic, (int(W / 2 + (k - 1) * 150 - ic.width / 2), int(118 - ic.height / 2)))
-    d.text((W / 2, 196), "Thank you for watching!", font=build.at(84, 3), fill=white, anchor="ma")
-    build.spaced(d, (W / 2, 346), "VOICED BY", build.av(30, 2), gold, 9, anchor_center=True)
-    d.text((W / 2, 400), "  ·  ".join(GROUP), font=build.at(58, 3), fill=white, anchor="ma")
-    gi = build.ImageFont.truetype(build.GI, 40)
-    d.text((W / 2, 526), "Original English parody scripts, written and voiced by our group.", font=gi, fill=soft,
+        im.alpha_composite(ic, (int(W / 2 + (k - (nf - 1) / 2) * 150 - ic.width / 2), int(118 - up - ic.height / 2)))
+    d.text((W / 2, 196 - up), "Thank you for watching!", font=build.at(84, 3), fill=white, anchor="ma")
+    build.spaced(d, (W / 2, 346 - up), "VOICED BY", build.av(30, 2), gold, 9, anchor_center=True)
+    d.text((W / 2, 400 - up), "  ·  ".join(GROUP), font=build.at(58 if len(GROUP) <= 5 else 52, 3), fill=white,
            anchor="ma")
-    build.spaced(d, (W / 2, 630), "FILM FOOTAGE", build.av(26, 2), gold, 7, anchor_center=True)
+    gi = build.ImageFont.truetype(build.GI, 40)
+    d.text((W / 2, 526 - up), "Original English parody scripts, written and voiced by our group.", font=gi, fill=soft,
+           anchor="ma")
+    build.spaced(d, (W / 2, 630 - up), "FILM FOOTAGE" if nf <= 3 else "FOOTAGE", build.av(26, 2), gold, 7,
+                 anchor_center=True)
     f = build.av(30, 5)
     for k, line in enumerate(FOOTAGE + ["Used for an educational project only."]):
-        d.text((W / 2, 678 + 46 * k + (14 if k == 3 else 0)), line, font=f, fill=grey, anchor="ma")
-    build.spaced(d, (W / 2, 926), "AIFU  ·  ENGLISH PHILOLOGY  ·  SPEAKING  ·  2026", build.av(28, 2), gold, 6,
+        d.text((W / 2, 678 - up + 2 * (up > 0) + 46 * k + (14 if k == nf else 0)), line, font=f, fill=grey, anchor="ma")
+    build.spaced(d, (W / 2, 926 + up), "AIFU  ·  ENGLISH PHILOLOGY  ·  SPEAKING  ·  2026", build.av(28, 2), gold, 6,
                  anchor_center=True)
     closing = os.path.join(tmp, "closing.png")
     im.convert("RGB").save(closing)
@@ -174,14 +184,15 @@ def lag_of(x, ref, m):
 
 
 def main(out, clips_root, works):
-    tmp = os.path.join(works[2], "program")
+    tmp = os.path.join(works[-1], "program")
     os.makedirs(tmp, exist_ok=True)
-    clips = [clips_root, os.path.join(clips_root, "robot"), os.path.join(clips_root, "panda")]
+    clips = [clips_root if p == "gump" else os.path.join(clips_root, p) for p, _, _ in FILMS]
+    last = len(FILMS) - 1
     n_in, hold, gap, n_x = round(INTRO * FR), round(HOLD * FR), round(GAP * FR), round(CLOSE_X * FR)
     n_cl = round(CLOSE * FR)
 
-    # each film: where its cast card is still clean, and its sound up to there (Gump and Robot: held, faded out, a
-    # pause; Panda: on into the closing card, its credits music made longer)
+    # each film: where its cast card is still clean, and its sound up to there (all but the last: held, faded out, a
+    # pause; the last: on into the closing card, its credits music made longer)
     facts = [film_facts(p, c, w, "-", 0, "none") for (p, _, _), c, w in zip(FILMS, clips, works)]
     parts, frames, video = [], [], []
     for k, ((p, name, title), w, fx) in enumerate(zip(FILMS, works, facts)):
@@ -195,7 +206,7 @@ def main(out, clips_root, works):
         if clean > 0.1 * scale:
             sys.exit(f"{title}: the cut is not on a clean cast card")
         snd = read_wav(os.path.join(w, "film", "film_audio.wav"))
-        if p != "panda":
+        if k != last:
             n = n_a + hold
             y = np.zeros((2, (n + gap) * SPF), np.float32)
             y[:, :n * SPF] = snd[:, :n * SPF]
@@ -207,7 +218,7 @@ def main(out, clips_root, works):
         else:
             n = n_a + n_cl
             length = n / FR - fx["cred"]
-            ext_path = os.path.join(tmp, "panda_credits_long.wav")
+            ext_path = os.path.join(tmp, f"{p}_credits_long.wav")
             film_facts(p, clips[k], w, ext_path, length, "credits")
             ext = read_wav(ext_path)
             y = np.zeros((2, n * SPF), np.float32)
@@ -229,7 +240,7 @@ def main(out, clips_root, works):
                 sys.exit(f"{title}: the longer credits music does not match the film's")
             frames.append(n)
             video.append(f"trim=end_frame={n_a},setpts=PTS-STARTPTS,tpad=stop_mode=clone:stop={n_x}")
-            panda_cut = n_a
+            last_cut = n_a
         parts.append(y)
 
     # opening card and its music
@@ -255,7 +266,8 @@ def main(out, clips_root, works):
 
     # chapters and subtitles of the whole programme
     chap = [";FFMETADATA1"]
-    bounds = [0.0] + starts + [(n_in + sum(frames[:2]) + panda_cut) / FR + CLOSE_X, total]
+    close_at = (n_in + sum(frames[:-1]) + last_cut) / FR       # the closing card starts dissolving in here
+    bounds = [0.0] + starts + [close_at + CLOSE_X, total]
     for title, t0, t1 in zip(["AIFU Edition"] + [f[2] for f in FILMS] + ["Thank you"], bounds, bounds[1:]):
         chap += ["[CHAPTER]", "TIMEBASE=1/1000", f"START={int(t0 * 1000)}", f"END={int(t1 * 1000)}", f"title={title}"]
     chapters = os.path.join(tmp, "chapters.txt")
@@ -274,15 +286,17 @@ def main(out, clips_root, works):
     open(os.path.join(out, NAME + ".srt"), "w", encoding="utf-8").write("\n".join(srt))
     print(f"{i} subtitles; films start at {[round(s, 3) for s in starts]}; programme {total:.2f} s")
 
+    nf = len(FILMS)            # inputs: opening 0, films 1..nf, closing nf+1, sound nf+2, chapters nf+3
+
     def graph():
         g = [f"[0:v]fps={FPS},format=yuv420p,setsar=1,trim=end_frame={n_in},setpts=PTS-STARTPTS,"
              f"fade=t=in:st=0:d=1.0,fade=t=out:st={n_in / FR - 1.2:.4f}:d=1.2,settb=1001/24000[v0]"]
-        for k in range(3):
+        for k in range(nf):
             g.append(f"[{k + 1}:v]format=yuv420p,setsar=1,{video[k]},settb=1001/24000[v{k + 1}]")
-        g.append(f"[4:v]fps={FPS},format=yuv420p,setsar=1,trim=end_frame={n_cl},setpts=PTS-STARTPTS,"
+        g.append(f"[{nf + 1}:v]fps={FPS},format=yuv420p,setsar=1,trim=end_frame={n_cl},setpts=PTS-STARTPTS,"
                  f"fade=t=out:st={n_cl / FR - 1.5:.4f}:d=1.5,settb=1001/24000[cl]")
-        g.append(f"[v3][cl]xfade=transition=fade:duration={n_x / FR:.5f}:offset={panda_cut / FR:.5f}[v3x]")
-        g.append("[v0][v1][v2][v3x]concat=n=4:v=1:a=0,format=yuv420p[vout]")
+        g.append(f"[v{nf}][cl]xfade=transition=fade:duration={n_x / FR:.5f}:offset={last_cut / FR:.5f}[vlx]")
+        g.append("".join(f"[v{k}]" for k in range(nf)) + f"[vlx]concat=n={nf + 1}:v=1:a=0,format=yuv420p[vout]")
         return ";".join(g)
 
     procs = []
@@ -291,11 +305,11 @@ def main(out, clips_root, works):
         ins += sum((["-i", os.path.join(out, name + suffix + ".mp4")] for _, name, _ in FILMS), [])
         ins += ["-loop", "1", "-framerate", FPS, "-t", f"{CLOSE + 1:.1f}", "-i", closing, "-i", audio, "-i", chapters]
         dst = os.path.join(out, NAME + suffix + ".mp4")
-        cmd = ["ffmpeg", "-v", "error", "-y", *ins, "-filter_complex", graph(), "-map", "[vout]", "-map", "5:a",
-               "-map_chapters", "6", "-c:v", "libx264", "-preset", "slow", "-crf", "18", "-tune", "film",
+        cmd = ["ffmpeg", "-v", "error", "-y", *ins, "-filter_complex", graph(), "-map", "[vout]", "-map", f"{nf + 2}:a",
+               "-map_chapters", str(nf + 3), "-c:v", "libx264", "-preset", "slow", "-crf", "18", "-tune", "film",
                "-profile:v", "high", "-pix_fmt", "yuv420p", "-r", FPS, "-g", "48", "-c:a", "aac", "-b:a", "256k",
                "-ar", str(SR), "-movflags", "+faststart", "-frames:v", str(total_frames), "-t", f"{total:.4f}",
-               "-metadata", "title=AIFU Edition: Three Films", dst + ".part.mp4"]
+               "-metadata", f"title=AIFU Edition: {['', '', 'Two', 'Three', 'Four'][nf]} Films", dst + ".part.mp4"]
         procs.append((subprocess.Popen(cmd, stderr=subprocess.PIPE, text=True), dst))
     for pr, dst in procs:
         err = pr.communicate()[1]
@@ -307,8 +321,7 @@ def main(out, clips_root, works):
     # preview for a phone: the opening and every join, 960x540
     src = os.path.join(out, NAME + "-subtitles.mp4")
     ends = [s + f / FR for s, f in zip(starts, frames)]
-    cuts = [(0.0, starts[0] + 16), (ends[0] - 10, starts[1] + 13), (ends[1] - 10, starts[2] + 13),
-            ((n_in + sum(frames[:2]) + panda_cut) / FR - 6, total)]
+    cuts = [(0.0, starts[0] + 16)] + [(ends[k] - 10, starts[k + 1] + 13) for k in range(nf - 1)] + [(close_at - 6, total)]
     n = len(cuts)
     g = ["[0:v]split=" + str(n) + "".join(f"[sv{k}]" for k in range(n)),
          "[0:a]asplit=" + str(n) + "".join(f"[sa{k}]" for k in range(n))]
@@ -330,4 +343,4 @@ if __name__ == "__main__":
     if sys.argv[1] == "bed":
         bed_step(*sys.argv[2:6], float(sys.argv[6]), sys.argv[7])
     else:
-        main(sys.argv[1], sys.argv[2], sys.argv[3:6])
+        main(sys.argv[1], sys.argv[2], sys.argv[3:3 + len(FILMS)])
