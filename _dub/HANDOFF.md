@@ -131,106 +131,133 @@ it stays under 30 MiB (rick: 440k).
   local worker end to end. The group records next.
 - 2026-12-16: the owner's own room added at `dub/ad/` (see "The owner's own room"). The group's page got one small link
   to it; its code, worker, KV and D1 were not touched.
-- Next for Rick and Morty, once every line is recorded: the final film. `final_mix.py` needs a `rick` entry in
-  `PROJECTS` (title card, music beds taken where whisper hears no voice, footage line "Rick and Morty, Adult Swim")
-  and a 16:9 layout: the films so far are 2.35:1 pictures (`PW, PH = 1920, 816`) with subtitles in the black bar
-  below, while these clips are full 16:9 frames, so the picture should fill 1920x1080 with the subtitles drawn over
-  it (with an outline). `program.py` may take it as a fourth film if the group shows all four.
-- Next for the other three: only if the group asks for changes (a line re-recorded: pull the takes again, delete
-  `<work_dir>/_voices_tmp/<line>*` (line id without the R/P/M) and rerun from `voices`).
+- 2026-12-17: the group recorded all 111 Rick and Morty lines (each by the person cast for it). Final film made
+  (`final_mix.py --project rick`, see "Final films": 16:9 picture with the subtitles over it, a pad under the title
+  and credits, the original's two censor bleeps taken out). Some lines were recorded in other words than the script;
+  `rick.py` (so the page, `dub/data-rick.js?v=2`, and the subtitles) now has the words as recorded. The four films are
+  joined into one class film (`aifu-edition-4-films`, see "Class film"), and the owner's interludes are cut into it
+  in the private repository; the owner has the files.
+- Next, for any of the four: only if the group asks for changes (a line re-recorded: pull the takes again, delete
+  `<work_dir>/_voices_tmp/<line>*` (line id without the R/P/M) and rerun from `voices`, then `program.py`, then the
+  interludes again).
 
 ## Final films
 
 One continuous film per option: no rehearsal cards or labels, scenes joined by short dips to black, the film's music
-and effects kept with the original dialogue taken out, only our voices. Gump: the title over the first shot. Robot and
-Panda: a title card first (their first shots have dialogue at once) with the film's own music under it. End credits
-(voice cast, the footage credit) over the film's music. 1080p, with and without English subtitles in the lower black bar.
+and effects kept with the original dialogue taken out, only our voices. Gump: the title over the first shot. Robot,
+Panda and Rick and Morty: a title card first (their first shots have dialogue at once) with the film's own music under
+it. End credits (voice cast, the footage credit) over the film's music. 1080p, with and without English subtitles in the
+lower black bar. Rick and Morty's clips are full 16:9 frames: its picture fills the 1920x1080 frame and the subtitles
+sit over the picture (white, a thin black outline and a soft dark halo, narrower lines so they keep clear of the
+"[adult swim]" mark in the corner: `pic` in `PROJECTS`, `SUB_H`/`SUB_Y` in `final_mix.py`). Its scenes have no score
+(dialogue scenes of a TV show: the music stem is room tone and a ringtone), so its title card and credits have a quiet
+pad made by `pad_take` instead (four slow chords, Am(add9) Fmaj9 Cadd9 G6, at the other films' bed levels).
 
 ```bash
-DUB_KEY=<group code> python3 -I _dub/tools/pull_takes.py gump <takes_dir>      # or robot / panda
+DUB_KEY=<group code> python3 -I _dub/tools/pull_takes.py gump <takes_dir>      # or robot / panda / rick
 python -I _dub/tools/final_mix.py all clips <takes_dir> <work_dir> . --model <models>/UVR-MDX-NET-Voc_FT.onnx
 python -I _dub/tools/final_mix.py all clips/robot <takes_dir> <work_dir> . --project robot --model <...>
 python -I _dub/tools/final_mix.py all clips/panda <takes_dir> <work_dir> . --project panda --model <...>
+python -I _dub/tools/final_mix.py all clips/rick <takes_dir> <work_dir> . --project rick --model <...>
 ```
 
-- `pull_takes.py` writes the newest approved take per line (`<line>.wav`; robot and panda lines are `R1.01`, `P1.01`)
-  and `takes.json` (`{line: take row}`, with `vt0`), and checks each WAV. Use one `<takes_dir>` and one `<work_dir>` per
-  project.
+- `pull_takes.py` writes the newest approved take per line (`<line>.wav`; robot, panda and rick lines are `R1.01`,
+  `P1.01`, `M1.01`) and `takes.json` (`{line: take row}`, with `vt0`), and checks each WAV. Use one `<takes_dir>` and
+  one `<work_dir>` per project.
 - Needs Python with numpy, onnxruntime, faster-whisper (model `small.en`) and Pillow; `ffmpeg` and `rubberband` on PATH.
 - Model (not in git): `UVR-MDX-NET-Voc_FT.onnx` from the Ultimate Vocal Remover public models
   (github.com/TRvlvr/model_repo, release `all-public-models`), 66,762,490 bytes,
   sha256 `534b2070fcc7df514b13ef660dc8cbb328679c2374d04354a5c42bb14ecce111`. `separate.py` runs it with onnxruntime
   (n_fft 7680, 3072 bins, 256 frames, half-overlapping chunks, sign-flip averaging); about 10 min per film.
 - Stages (each cached in `<work_dir>`; `final_mix.py <stage> ...` reruns one):
-  - `scenes`: 1920x816 picture and original audio, the studio's edit.
+  - `scenes`: 1920x816 picture (rick: 1920x1080) and original audio, the studio's edit.
   - `separate`: two passes; whisper finds no words left in the music.
   - `voices`: denoise with a profile from each take's own quiet part, de-ess, compress, tone matched between people,
-    level matched to the original line. Each span is cut out of its take in the middle of the pause before the next
+    level matched to the original line (the tone below 400 Hz is matched only among voices of the same range,
+    `LOW_VOICES`, measured from the takes' pitch). Each span is cut out of its take in the middle of the pause before the next
     one (the quietest 0.1 s stretch, so a short gap inside a phrase is not taken for a pause), started where the actor
     starts and fitted to the actor's length within 0.80-1.18 after trimming long pauses. A line may start up to 0.4 s
     later (off screen 0.8 s) so that no two voices overlap. Printed for checking: sound that no piece holds, a piece with
-    no speech. A take of short shouts whose words whisper put in the wrong place is set on its bursts of speech
-    (P1.08). Report in `<work_dir>/voices.json`.
+    no speech, two pieces of a line holding the same sound. A take of short shouts whose words whisper put in the wrong
+    place is set on its bursts of speech (P1.08). When whisper's times break down (one word stretched over seconds:
+    M3.26 "you" over 0-5.9 s, the first half of the line not heard) the take is heard again from just before its
+    speech. Report in `<work_dir>/voices.json`.
   - `mix`: music and effects ducked 3 dB under our voices, and up to 9 dB where they would come within 12 dB of the
     voice in the speech band (300-4000 Hz). Our voices keep their level in the scenes' fades. Each scene is turned as a
-    whole so the voices sit at the same level everywhere (the clips come from uploads up to 10 dB apart).
+    whole so the voices sit at the same level everywhere (the clips come from uploads up to 10 dB apart). A censor
+    bleep of the original (a 1 kHz tone over a swear word: rick M1 at 21.2 s and M3 at 185.4 s, under our lines 1.06 and
+    3.48) is taken out of the music and effects (`bleeps` in `PROJECTS`, `notch`).
   - `film`: -16 LUFS, peaks limited under -1.5 dBTP (the sound is rebuilt on every run); title, cards and subtitles are
     drawn with Pillow. Per project (`PROJECTS` in `final_mix.py`): title over the first shot or a card, and the music
-    under the title and the credits (scene, from, dB), taken where whisper hears no voice left in the music.
+    under the title and the credits (scene, from, dB), taken where whisper hears no voice left in the music, or the
+    pad.
 - Output at the repo root, git-ignored locally (`.git/info/exclude`): `<name>.mp4`, `<name>-subtitles.mp4`, `<name>.srt`
   and `<name>-telefon.mp4` (960x540 with subtitles, two-pass x264, under 30 MiB so it fits a phone message). Names:
-  `forrest-gump-aifu-edition` (6:07), `the-wild-robot-aifu-edition` (6:11), `kung-fu-panda-aifu-edition` (8:33).
+  `forrest-gump-aifu-edition` (6:07), `the-wild-robot-aifu-edition` (6:11), `kung-fu-panda-aifu-edition` (8:33),
+  `rick-and-morty-aifu-edition` (7:00).
 
-Checks on the 2026-12-15 cuts:
+Checks on the 2026-12-15 cuts (Rick and Morty: 2026-12-17):
 
-| | Gump | Robot | Panda |
-|---|---|---|---|
-| Pieces (spans of lines) | 56 | 111 | 154 |
-| Start as recorded, off from the actor by (median); all now start with the actor | 0.36 s | 0.30 s | 0.40 s |
-| Started later so that voices don't overlap; overlap left | 2; 0.03 s once | 5; none | 13; none |
-| Speaking time with the music within 6 dB of the voice, worst scene | S3 11 % (19.6 % in the 12-13 cut) | R1 8 % | P4 3 % |
-| Script words whisper reads from the finished film, music in | 86 % (87 % for the 12-13 cut) | 82 % | 84 % |
-| Picture against sound, per scene | within 17 ms | within 13 ms | within 10 ms |
-| Loudness, true peak | -16.1 LUFS, -1.6 dBTP | -16.5 LUFS, -1.2 dBTP | -16.7 LUFS, -1.8 dBTP |
+| | Gump | Robot | Panda | Rick and Morty |
+|---|---|---|---|---|
+| Pieces (spans of lines) | 56 | 111 | 154 | 197 |
+| Start as recorded, off from the actor by (median); all now start with the actor | 0.36 s | 0.30 s | 0.40 s | 0.33 s |
+| Started later so that voices don't overlap; overlap left | 2; 0.03 s once | 5; none | 13; none | 32; 0.08 s once (two pieces of one Rick take) |
+| Speaking time with the music within 6 dB of the voice, worst scene | S3 11 % (19.6 % in the 12-13 cut) | R1 8 % | P4 3 % | M2 0.4 % (no score) |
+| Script words whisper reads from the finished film, music in | 86 % (87 % for the 12-13 cut) | 82 % | 84 % | 82 % |
+| Picture against sound, per scene | within 17 ms | within 13 ms | within 10 ms | within 11 ms |
+| Loudness, true peak | -16.1 LUFS, -1.6 dBTP | -16.5 LUFS, -1.2 dBTP | -16.7 LUFS, -1.8 dBTP | -16.0 LUFS, -1.4 dBTP |
 
 Whisper's reading moves a few points from run to run (it reads Gump's S2 differently when the whole scene is given at
 once); short windows of the disputed stretch read the same in both Gump cuts. Robot's lowest scene, R3 (71 %), is mostly
 numbers and names whisper writes another way ("0 0 0 1", "bright bill"). Subtitles: no overlaps, each leaves by the
 middle of its scene's fade.
 
-## Class film (all three in one)
+Rick and Morty: Rick and Morty's dialogue is fast, so more lines start a little later (at most 0.4 s) to keep voices
+apart. Where only the original actors spoke (none of our pieces playing), what is left of them is 32 dB (M1), 38 dB
+(M2) and 55 dB (M3) under our voices. Some of Jamshid's lines were recorded in other words than the script (2.34 "Wow,
+make yourself comfortable, because I'm stuck!", 2.46, 2.43, 2.48, 2.30) and a few small words were added or changed
+(1.08, 1.11, 1.14, 2.21 "More wine?", 2.24, 3.12 "Boom!"): `rick.py` now has the words as recorded (heard by whisper
+small.en and large-v3-turbo alike), so the subtitles and the page match the voices. The subtitles of 3.11 and of the
+first span of 3.12 mark where the fourth interlude is cut into the class film (the private repository finds its places
+by the subtitles): keep their words.
 
-The three films in a row, to show in class: an opening card ("AIFU Edition", the three films, the course), Forrest Gump,
-The Wild Robot, Kung Fu Panda, then a closing card ("Thank you for watching!", the five names, the footage of all three
-films). 20:53, 1080p, a chapter per film.
+## Class film (all four in one)
+
+The four films in a row, to show in class: an opening card ("AIFU Edition", the four films, the course), Forrest Gump,
+The Wild Robot, Kung Fu Panda, Rick and Morty, then a closing card ("Thank you for watching!", the six names, the
+footage of all four). 27:49, 1080p, a chapter per film. (Until 2026-12-17 it was three films, `aifu-edition-3-films`,
+20:53; those files are still at the repo root.)
 
 ```bash
-python -I _dub/tools/program.py . clips <gump_work_dir> <robot_work_dir> <panda_work_dir>
+python -I _dub/tools/program.py . clips <gump_work_dir> <robot_work_dir> <panda_work_dir> <rick_work_dir>
 ```
 
 - Made from the finished films, so rerun it after any film is remade. The picture comes from `<name>.mp4` and
   `<name>-subtitles.mp4`, the sound from each `<work_dir>/film/film_audio.wav` (not the mp4's AAC). Every piece is cut
-  to whole frames (2002 samples per frame), so each scene keeps its film's sync.
-- Each film runs up to its cast card. Gump's and Robot's cast card is held 2 s and fades out, then 1 s of black before
-  the next film's own opening. Each film's last card (the footage credit) is left out, because the closing card names
-  all three films.
-- Panda's cast card dissolves into the closing card. Panda's credits music keeps playing under it: a longer cut of the
-  same stem at the film's level, lined up on the film's own (the film's limiter delays its sound 3 ms).
+  to whole frames (2002 samples per frame), so each scene keeps its film's sync. Its own files go to
+  `<rick_work_dir>/program/` (the last work dir).
+- Each film runs up to its cast card. The cast card of every film but the last is held 2 s and fades out, then 1 s of
+  black before the next film's own opening. Each film's last card (the footage credit) is left out, because the closing
+  card names all four.
+- The last film's (Rick and Morty's) cast card dissolves into the closing card, and its credits music keeps playing
+  under it: a longer cut of the same music at the film's level, lined up on the film's own (the film's limiter delays
+  its sound 3 ms). Rick and Morty's is the pad, so the programme ends on the chord it began the credits with.
 - Opening card music: Gump's running theme (S3 from 72 s), held tones only, at the level of the films' title beds.
 - Output at the repo root, git-ignored locally:
-  - `aifu-edition-3-films.mp4`
-  - `aifu-edition-3-films-subtitles.mp4` (the one for class)
-  - `aifu-edition-3-films.srt` (272 subtitles)
-  - `aifu-edition-3-films-preview.mp4` (87 s, 960x540, 7 MiB for a phone message): the opening, the two joins and the
-    ending.
+  - `aifu-edition-4-films.mp4`
+  - `aifu-edition-4-films-subtitles.mp4` (the one the interludes are cut into, see below)
+  - `aifu-edition-4-films.srt` (408 subtitles)
+  - `aifu-edition-4-films-preview.mp4` (110 s, 960x540, 8 MiB for a phone message): the opening, the
+    three joins and the ending.
 
-Checks on the 2026-12-15 build:
+Checks on the 2026-12-17 build:
 
 - Each cut lands on a clean cast card: 0.01-0.04 of 255 from it, while the last card is 6-8 away.
-- The longer Panda music matches the film's own to -77 dB.
-- Every scene's sound is where its film has it (0.0 ms). Its picture is off by the same few ms as in its film (within
-  17 ms).
-- -16.5 LUFS, -1.3 dBTP, LRA 11. No clicks at the joins.
+- Rick and Morty's longer credits music matches the film's own to -79 dB.
+- Every scene's sound is where its film has it (within 0.4 ms). Its picture is off by the same few ms as in its film
+  (within 17 ms; a held frame matches several, so a single reading can be further off).
+- -16.3 LUFS, -1.2 dBTP. No clicks at the joins.
 - Subtitles appear only in the `-subtitles` file.
 
 ## The owner's own room (dub/ad)
